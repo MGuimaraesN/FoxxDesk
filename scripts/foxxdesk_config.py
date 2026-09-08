@@ -23,7 +23,7 @@ LEGACY_REL = Path('.foxxdesk/brand.json')
 SCHEMA_REL = Path('.foxxdesk/foxxdesk.config.schema.json')
 
 DEFAULTS: dict[str, Any] = {
-    'version': 11,
+    'version': 12,
     'brand': {
         'display_name': 'FoxxDesk',
         'slug': 'foxxdesk',
@@ -228,7 +228,7 @@ def load_config(root: Path, *, migrate_legacy: bool = True, write_migration: boo
     if migrate_legacy:
         cfg, migrated = _migrate_legacy(root, cfg)
     cfg['$schema'] = './foxxdesk.config.schema.json'
-    cfg['version'] = 11
+    cfg['version'] = 12
     if not cfg['network'].get('relay'):
         cfg['network']['relay'] = cfg['network'].get('server', '')
     if not cfg['brand'].get('homepage') and cfg['network'].get('server'):

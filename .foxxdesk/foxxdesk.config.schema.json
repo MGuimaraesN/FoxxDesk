@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "FoxxDesk configuration v11 — exact-version hbb_common + public rebrand",
+  "title": "FoxxDesk configuration v12 — exact-version hbb_common + public rebrand",
   "type": "object",
   "required": [
     "brand",
@@ -16,7 +16,7 @@
     "version": {
       "type": "integer",
       "minimum": 11,
-      "description": "Versão do formato FoxxDesk V11."
+      "description": "Versão do formato FoxxDesk V12."
     },
     "brand": {
       "type": "object",
@@ -226,7 +226,7 @@
         "allow_main_fallback": {
           "type": "boolean",
           "const": false,
-          "description": "Deve permanecer false; V11 não usa hbb_common/main como fallback."
+          "description": "Deve permanecer false; V12 não usa hbb_common/main como fallback."
         }
       },
       "additionalProperties": true

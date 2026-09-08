@@ -1,7 +1,7 @@
 name: FoxxDesk Build
 
 on:
-  # Intentionally manual-only. Never run the expensive FoxxDesk build on push/PR.
+  # Manual only by design. Build starts only from Actions > FoxxDesk Build > Run workflow.
   workflow_dispatch:
     inputs:
       upload_artifact:
@@ -14,11 +14,6 @@ on:
         required: true
         type: string
         default: "foxxdesk-nightly"
-      publish_release:
-        description: "Create/update a GitHub prerelease (requires contents: write)"
-        required: true
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -48,4 +43,3 @@ jobs:
     with:
       upload-artifact: ${{ inputs.upload_artifact }}
       upload-tag: ${{ inputs.upload_tag }}
-      publish-release: ${{ inputs.publish_release }}

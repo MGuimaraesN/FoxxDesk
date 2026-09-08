@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FoxxDesk V11 rebrand orchestrator.
+"""FoxxDesk V12 rebrand orchestrator.
 
 One command owns the safe rebrand flow:
 1. load .foxxdesk/foxxdesk.config.json
@@ -22,7 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from foxxdesk_config import load_config  # noqa: E402
 
-SCRIPT_VERSION = "foxxdesk-rebrand-v11-exact-hbb-2026-09-06"
+SCRIPT_VERSION = "foxxdesk-rebrand-v12-exact-hbb-2026-09-06"
 
 
 def run(cmd: list[str], root: Path) -> None:
@@ -82,7 +82,7 @@ def helper(root: Path, name: str, mode: str) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Aplica o rebrand FoxxDesk V11 com hbb_common exato da versão")
+    p = argparse.ArgumentParser(description="Aplica o rebrand FoxxDesk V12 com hbb_common exato da versão")
     p.add_argument("--target", default=".")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true", help="Aplica as alterações (padrão se nenhum modo for informado)")

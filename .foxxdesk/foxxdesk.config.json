@@ -75,7 +75,7 @@
     "require_nonempty_key": true,
     "allow_unverified_icon_fallback": false
   },
-  "version": 11,
+  "version": 12,
   "upstream": {
     "rustdesk_ref": "auto",
     "sync_hbb_common": true,
@@ -87,5 +87,10 @@
     "force_refresh_each_prepare": true,
     "persist_resolved_pin": true,
     "allow_main_fallback": false
+  },
+  "compatibility": {
+    "uri_scheme": "rustdesk",
+    "linux_service_name": "foxxdesk",
+    "linux_binary_name": "rustdesk"
   }
 }

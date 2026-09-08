@@ -18,7 +18,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-SCRIPT_VERSION = "foxxdesk-hbb-sync-v11-exact-version-2026-09-06"
+SCRIPT_VERSION = "foxxdesk-hbb-sync-v12-exact-version-2026-09-06"
 HBB_URL = "https://github.com/rustdesk/hbb_common.git"
 CONFIG_REL = Path(".foxxdesk/foxxdesk.config.json")
 HBB_REL = Path("libs/hbb_common")
@@ -196,7 +196,7 @@ def expected_commit(root: Path, cfg: dict) -> tuple[str, str]:
     if policy != "exact-version":
         raise SyncError(f"Política hbb_common não suportada: {policy!r}; use 'exact-version'")
     if bool(upstream.get("allow_main_fallback", False)):
-        raise SyncError("allow_main_fallback=true é proibido na V11; hbb_common/main nunca é usado")
+        raise SyncError("allow_main_fallback=true é proibido na V12; hbb_common/main nunca é usado")
 
     # 2) A committed version pin is deterministic and must beat a possibly stale
     # gitlink left behind when a release ZIP was copied over an existing checkout.
