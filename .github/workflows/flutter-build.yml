@@ -383,7 +383,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -740,7 +740,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1192,7 +1192,7 @@ jobs:
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1708,7 +1708,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -2189,7 +2189,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}

@@ -256,7 +256,7 @@ def optimize(s):
         if name=='build-rustdesk-linux': block=managed_step(block,'flutter')
         # Existing ABI-keyed vcpkg caches: allow only non-publishing test mode, preserve upstream CI.
         block=block.replace('doNotCache: ${{ inputs.upload-artifact }}','doNotCache: ${{ inputs.upload-artifact && !('+SMART+') }}')
-        block=re.sub(r'(^        if: \$\{\{ )!inputs\.upload-artifact && github\.ref == \'refs/heads/master\'',r'\1((!inputs.upload-artifact && github.ref == \'refs/heads/master\') || ('+SMART+'))',block,flags=re.M)
+        block=re.sub(r'(^        if: \$\{\{ )!inputs\.upload-artifact && github\.ref == \'refs/heads/master\'',r'\1((!inputs.upload-artifact && github.ref == 'refs/heads/master') || ('+SMART+'))',block,flags=re.M)
         # Limit restore change to the actual cache restore step, not export/cache tokens or runtime build scripts.
         parts=re.split(r'(?=^      - (?:name:|uses:|id:|run:))',block,flags=re.M)
         for i,p in enumerate(parts):
