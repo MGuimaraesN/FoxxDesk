@@ -3,23 +3,65 @@ name: FoxxDesk Build
 on:
   workflow_dispatch:
     inputs:
+      build_mode:
+        description: "fast = Windows, Linux, Android; custom = selected groups; full = all existing targets"
+        type: choice
+        options: [fast, custom, full]
+        default: fast
+      targets:
+        description: "Custom groups, comma-separated: windows,linux,linux-sciter,android,macos,ios,riscv64,appimage,flatpak"
+        type: string
+        default: "linux-sciter"
+      smart_cache:
+        description: "Reuse GHCR Linux builders and native dependency caches (test only)"
+        type: boolean
+        default: true
+      publish_release:
+        description: "Publish prerelease (full, clean build only)"
+        type: boolean
+        default: false
       upload_artifact:
-        description: "Upload build artifacts"
-        required: true
+        description: "Generate and upload platform artifacts"
         type: boolean
         default: true
       upload_tag:
-        description: "Release tag used for prerelease upload"
-        required: true
+        description: "Release tag (used only when publishing)"
         type: string
         default: "foxxdesk-nightly"
 
 permissions:
   contents: write
   actions: read
+  packages: write
 
 jobs:
+  check:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    env:
+      MODE: ${{ inputs.build_mode }}
+      TARGETS: ${{ inputs.targets }}
+      SMART: ${{ inputs.smart_cache }}
+      RELEASE: ${{ inputs.publish_release }}
+      UPLOAD: ${{ inputs.upload_artifact }}
+    steps:
+      - name: Validate requested mode
+        shell: bash
+        run: |
+          python3 - <<'PYVALID'
+          import os
+          mode=os.environ['MODE']; targets=os.environ['TARGETS'].split(',')
+          allowed={'windows','linux','linux-sciter','android','macos','ios','riscv64','appimage','flatpak'}
+          if mode == 'custom' and (not targets or not set(targets)<=allowed or len(targets)!=len(set(targets))):
+              raise SystemExit('Use exact comma-separated groups, without spaces or duplicates')
+          if os.environ['UPLOAD'] != 'true':
+              raise SystemExit('This manual workflow requires upload_artifact=true; use upstream CI for no-artifact checks')
+          if os.environ['RELEASE']=='true' and (mode!='full' or os.environ['SMART']=='true'):
+              raise SystemExit('Release requires full mode and smart_cache=false')
+          PYVALID
   build:
+    needs: [check]
     name: FoxxDesk reusable Flutter build
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
@@ -27,3 +69,7 @@ jobs:
       upload-artifact: ${{ inputs.upload_artifact }}
       upload-tag: ${{ inputs.upload_tag }}
       publish-update-metadata: false
+      build-mode: ${{ inputs.build_mode }}
+      targets: ${{ inputs.targets }}
+      smart-cache: ${{ inputs.smart_cache }}
+      publish-release: ${{ inputs.publish_release }}
