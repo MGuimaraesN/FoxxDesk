@@ -22,7 +22,7 @@ sciter.dll
 src/bridge_generated.rs
 src/bridge_generated.io.rs
 *deb
-rustdesk
+foxxdesk
 *.cache
 # appimage
 appimage/AppDir
@@ -56,3 +56,15 @@ vcpkg_installed
 flutter/lib/generated_plugin_registrant.dart
 libsciter.dylib
 flutter/web/
+# libdrmtap is cloned at build time by build.py (not a submodule)
+/third_party/libdrmtap/
+# Local git worktrees
+.worktrees/
+flutter/*.sh
+
+# FoxxDesk temporary files
+.rebrand_backup/
+.icon_asset_backup/
+rebrand_report.md
+icon_assets_report.md
+rebrand_v*.log

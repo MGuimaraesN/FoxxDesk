@@ -1,11 +1,11 @@
-Name:       rustdesk
-Version:    1.4.9
+Name:       foxxdesk
+Version:    1.5.4
 Release:    0
 Summary:    RPM package
 License:    GPL-3.0
 URL:        https://rustdesk.com
 Vendor:     FoxxDesk / MGN <mateus@mguimaraesn.dev>
-Requires:   gtk3 libxcb libXfixes alsa-lib libva2 pam gstreamer1-plugins-base
+Requires:   gtk3 libxcb libXfixes alsa-lib libva2 gstreamer1-plugins-base
 Recommends: libayatana-appindicator-gtk3 libxdo
 
 # https://docs.fedoraproject.org/en-US/packaging-guidelines/Scriptlets/
@@ -27,20 +27,20 @@ mkdir -p %{buildroot}/usr/share/foxxdesk/
 mkdir -p %{buildroot}/usr/share/foxxdesk/files/
 mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps/
 mkdir -p %{buildroot}/usr/share/icons/hicolor/scalable/apps/
-install -m 755 $HBB/target/release/rustdesk %{buildroot}/usr/bin/rustdesk
+install -m 755 $HBB/target/release/foxxdesk %{buildroot}/usr/bin/foxxdesk
 install $HBB/libsciter-gtk.so %{buildroot}/usr/share/foxxdesk/libsciter-gtk.so
 install $HBB/res/foxxdesk.service %{buildroot}/usr/share/foxxdesk/files/
-install $HBB/res/128x128@2x.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/rustdesk.png
-install $HBB/res/scalable.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/rustdesk.svg
+install $HBB/res/128x128@2x.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/foxxdesk.png
+install $HBB/res/scalable.svg %{buildroot}/usr/share/icons/hicolor/scalable/apps/foxxdesk.svg
 install $HBB/res/foxxdesk.desktop %{buildroot}/usr/share/foxxdesk/files/
 install $HBB/res/foxxdesk-link.desktop %{buildroot}/usr/share/foxxdesk/files/
 
 %files
-/usr/bin/rustdesk
+/usr/bin/foxxdesk
 /usr/share/foxxdesk/libsciter-gtk.so
 /usr/share/foxxdesk/files/foxxdesk.service
-/usr/share/icons/hicolor/256x256/apps/rustdesk.png
-/usr/share/icons/hicolor/scalable/apps/rustdesk.svg
+/usr/share/icons/hicolor/256x256/apps/foxxdesk.png
+/usr/share/icons/hicolor/scalable/apps/foxxdesk.svg
 /usr/share/foxxdesk/files/foxxdesk.desktop
 /usr/share/foxxdesk/files/foxxdesk-link.desktop
 /usr/share/foxxdesk/files/__pycache__/*
@@ -56,7 +56,7 @@ case "$1" in
   ;;
   2)
     # for upgrade
-    systemctl stop rustdesk || true
+    systemctl stop foxxdesk || true
   ;;
 esac
 
@@ -65,16 +65,16 @@ cp /usr/share/foxxdesk/files/foxxdesk.service /etc/systemd/system/foxxdesk.servi
 cp /usr/share/foxxdesk/files/foxxdesk.desktop /usr/share/applications/
 cp /usr/share/foxxdesk/files/foxxdesk-link.desktop /usr/share/applications/
 systemctl daemon-reload
-systemctl enable rustdesk
-systemctl start rustdesk
+systemctl enable foxxdesk
+systemctl start foxxdesk
 update-desktop-database
 
 %preun
 case "$1" in
   0)
     # for uninstall
-    systemctl stop rustdesk || true
-    systemctl disable rustdesk || true
+    systemctl stop foxxdesk || true
+    systemctl disable foxxdesk || true
     rm /etc/systemd/system/foxxdesk.service || true
   ;;
   1)

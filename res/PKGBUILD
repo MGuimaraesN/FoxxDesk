@@ -1,5 +1,5 @@
-pkgname=rustdesk
-pkgver=1.4.9
+pkgname=foxxdesk
+pkgver=1.5.4
 pkgrel=0
 epoch=
 pkgdesc=""
@@ -7,10 +7,10 @@ arch=('x86_64')
 url=""
 license=('AGPL-3.0')
 groups=()
-depends=('gtk3' 'xdotool' 'libxcb' 'libxfixes' 'alsa-lib' 'libva' 'libappindicator-gtk3' 'pam' 'gst-plugins-base' 'gst-plugin-pipewire')
+depends=('gtk3' 'xdotool' 'libxcb' 'libxfixes' 'alsa-lib' 'libva' 'libappindicator-gtk3' 'gst-plugins-base' 'gst-plugin-pipewire')
 makedepends=()
 checkdepends=()
-optdepends=()
+optdepends=('libdrm: DRM screen capture' 'libglvnd: DRM screen capture')
 provides=()
 conflicts=()
 replaces=()
@@ -23,13 +23,18 @@ md5sums=() #generate with 'makepkg -g'
 
 package() {
   if [[ ${FLUTTER} ]]; then
-	  mkdir -p "${pkgdir}/usr/share/rustdesk" && cp -r ${HBB}/flutter/build/linux/x64/release/bundle/* -t "${pkgdir}/usr/share/rustdesk"
+	  mkdir -p "${pkgdir}/usr/share/foxxdesk" && cp -r ${HBB}/flutter/build/linux/x64/release/bundle/* -t "${pkgdir}/usr/share/foxxdesk"
+	  so=$(find "${DRMTAP_PREBUILT_DIR:-${HBB}/third_party/libdrmtap/build-pkg}" -maxdepth 1 -type f -name 'libdrmtap.so.0.*' 2>/dev/null || true)
+	  if [[ -n "$so" ]]; then
+	    install -Dm 755 "$so" -t "${pkgdir}/usr/lib/foxxdesk"
+	    ln -s "$(basename "$so")" "${pkgdir}/usr/lib/foxxdesk/libdrmtap.so.0"
+	  fi
   fi
   mkdir -p "${pkgdir}/usr/bin"
-  pushd ${pkgdir} && ln -s /usr/share/foxxdesk/rustdesk usr/bin/rustdesk && popd
+  pushd ${pkgdir} && ln -s /usr/share/foxxdesk/foxxdesk usr/bin/foxxdesk && popd
   install -Dm 644 $HBB/res/foxxdesk.service -t "${pkgdir}/usr/share/foxxdesk/files"
   install -Dm 644 $HBB/res/foxxdesk.desktop -t "${pkgdir}/usr/share/foxxdesk/files"
   install -Dm 644 $HBB/res/foxxdesk-link.desktop -t "${pkgdir}/usr/share/foxxdesk/files"
-  install -Dm 644 $HBB/res/128x128@2x.png "${pkgdir}/usr/share/icons/hicolor/256x256/apps/rustdesk.png"
-  install -Dm 644 $HBB/res/scalable.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/rustdesk.svg"
+  install -Dm 644 $HBB/res/128x128@2x.png "${pkgdir}/usr/share/icons/hicolor/256x256/apps/foxxdesk.png"
+  install -Dm 644 $HBB/res/scalable.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/foxxdesk.svg"
 }

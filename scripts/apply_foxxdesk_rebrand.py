@@ -20,7 +20,6 @@ Objetivo:
 from __future__ import annotations
 
 import argparse
-import os
 import codecs
 import datetime as _dt
 import hashlib
@@ -29,10 +28,13 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import json
+import tomllib
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-SCRIPT_VERSION = "v40-public-text-brand-workflow-safe-2026-09-06"
+SCRIPT_VERSION = "v35.1-rustdesk-1.5.4-2026-12-08"
 APP_DISPLAY_NAME = "FoxxDesk"
 APP_SLUG = "foxxdesk"
 APP_SLUG_UPPER = "FOXXDESK"
@@ -43,27 +45,6 @@ COPYRIGHT_OWNER = "MGN Systems"
 COPYRIGHT_YEAR = str(_dt.datetime.now().year)
 COPYRIGHT_TEXT = f"Copyright © {COPYRIGHT_YEAR} {COPYRIGHT_OWNER}. All rights reserved."
 COPYRIGHT_HTML = f"Copyright &copy; {COPYRIGHT_YEAR} {COPYRIGHT_OWNER}."
-
-
-def configure_brand_globals(args: argparse.Namespace) -> None:
-    """Set public brand values from the central config/CLI before patching.
-
-    Internal API identifiers remain protected by the patch rules; this only changes
-    the values the script intentionally exposes as configurable.
-    """
-    global APP_DISPLAY_NAME, APP_SLUG, APP_SLUG_UPPER, COPYRIGHT_OWNER, COPYRIGHT_TEXT, COPYRIGHT_HTML
-    global DEFAULT_MAINTAINER_EMAIL
-    if getattr(args, "display_name", None):
-        APP_DISPLAY_NAME = str(args.display_name)
-    if getattr(args, "slug", None):
-        APP_SLUG = str(args.slug)
-        APP_SLUG_UPPER = APP_SLUG.upper()
-    if getattr(args, "company", None):
-        COPYRIGHT_OWNER = str(args.company)
-    if getattr(args, "maintainer_email", None):
-        DEFAULT_MAINTAINER_EMAIL = str(args.maintainer_email)
-    COPYRIGHT_TEXT = f"Copyright © {COPYRIGHT_YEAR} {COPYRIGHT_OWNER}. All rights reserved."
-    COPYRIGHT_HTML = f"Copyright &copy; {COPYRIGHT_YEAR} {COPYRIGHT_OWNER}."
 
 BINARY_EXTS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".icns", ".exe", ".dll",
@@ -87,6 +68,7 @@ ALLOWED_FILES: List[str] = [
     '.github/workflows/flutter-tag.yml',
     '.github/workflows/foxxdesk-build.yml',
     '.github/workflows/playground.yml',
+    '.gitignore',
     'AGENTS.md',
     'BRAND_CHANGELOG.md',
     'Cargo.toml',
@@ -157,6 +139,7 @@ ALLOWED_FILES: List[str] = [
     'fastlane/metadata/android/zh-CN/full_description.txt',
     'flatpak/com.foxxdesk.client.metainfo.xml',
     'flatpak/foxxdesk.json',
+    'flutter/.gitignore',
     'flutter/android/app/build.gradle',
     'flutter/android/app/src/main/AndroidManifest.xml',
     'flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/BootReceiver.kt',
@@ -178,7 +161,6 @@ ALLOWED_FILES: List[str] = [
     'flutter/lib/consts.dart',
     'flutter/lib/desktop/pages/desktop_setting_page.dart',
     'flutter/lib/desktop/widgets/remote_toolbar.dart',
-    'flutter/lib/desktop/widgets/tabbar_widget.dart',
     'flutter/lib/mobile/pages/settings_page.dart',
     'flutter/lib/models/group_model.dart',
     'flutter/lib/models/model.dart',
@@ -376,51 +358,10 @@ SAFE_CORE_FILES: List[str] = [
 ]
 
 
-# Runtime profile: reaplica o brand necessário ao produto/build após uma atualização
-# sem tocar documentação/contribuição nem arquivos hbb_common de API/plataforma.
-RUNTIME_EXCLUDE_PREFIXES = ("docs/",)
-RUNTIME_EXCLUDE_FILES = {
-    ".github/FUNDING.yml",
-    ".github/ISSUE_TEMPLATE/bug_report.yaml",
-    "AGENTS.md",
-    "BRAND_CHANGELOG.md",
-    "FOXXDESK_MAX_SAFE_BRAND_REPORT.md",
-    "FOXXDESK_SERVER_DEFAULTS.md",
-    "NOTICE.md",
-    "README.md",
-    "libs/clipboard/README.md",
-    "res/msi/README.md",
-    # hbb_common deve permanecer o mais próximo possível da revisão upstream;
-    # somente config.rs recebe defaults/APP_NAME FoxxDesk.
-    "libs/hbb_common/src/platform/linux.rs",
-    "libs/hbb_common/src/platform/mod.rs",
-    "libs/hbb_common/src/fs.rs",
-}
-RUNTIME_FILES: List[str] = [
-    rel for rel in ALLOWED_FILES
-    if not rel.startswith(RUNTIME_EXCLUDE_PREFIXES) and rel not in RUNTIME_EXCLUDE_FILES
-]
-
-
 GENERATED_HELPER_FILES: set[str] = {
     "scripts/fix_generated_bridge_compat.py",
     "scripts/fix_foxxdesk_windows_flutter_build.py",
     "scripts/apply_foxxdesk_icon.py",
-    "scripts/foxxdesk_runtime_defaults.py",
-    "scripts/foxxdesk_prepare.py",
-    "scripts/foxxdesk_validate.py",
-    "scripts/foxxdesk_sync_hbb_common.py",
-    "scripts/foxxdesk_ci_hooks.py",
-    "scripts/foxxdesk_config.py",
-    "scripts/foxxdesk_build.py",
-}
-
-# User/upstream control files that the rebrand must never rewrite.
-# In particular, .gitignore belongs to the repository owner and must remain byte-for-byte untouched.
-NEVER_PATCH_FILES: set[str] = {
-    ".gitignore",
-    "flutter/.gitignore",
-    ".gitattributes",
 }
 
 EXECUTABLE_FILES: set[str] = {
@@ -449,9 +390,19 @@ EXECUTABLE_FILES: set[str] = {
 # No WiX SDK, todos os .wxs do diretório entram no build; manter RustDesk.wxs
 # junto com FoxxDesk.wxs duplica ComponentGroup:Components e Component:App.StartMenu.
 OBSOLETE_AFTER_RENAME_FILES: Dict[str, str] = {
-    # Único cleanup automático padrão: o WiX SDK compila todos os .wxs do
-    # diretório e os dois arquivos coexistindo geram IDs duplicados. Outros
-    # arquivos upstream são preservados; remova-os apenas com --remove-old-renamed.
+    # Arquivos que foram substituídos pelo novo nome. Se ambos existirem,
+    # o antigo é removido por padrão para evitar build duplicado e branding misto.
+    ".github/workflows/rustdesk-build.yml": ".github/workflows/foxxdesk-build.yml",
+    "flatpak/com.rustdesk.RustDesk.metainfo.xml": "flatpak/com.foxxdesk.client.metainfo.xml",
+    "flatpak/com.rustdesk.client.metainfo.xml": "flatpak/com.foxxdesk.client.metainfo.xml",
+    "flatpak/rustdesk.json": "flatpak/foxxdesk.json",
+    "res/rustdesk-link.desktop": "res/foxxdesk-link.desktop",
+    "res/rustdesk.desktop": "res/foxxdesk.desktop",
+    "res/rustdesk.service": "res/foxxdesk.service",
+    "res/pam.d/rustdesk.debian": "res/pam.d/foxxdesk.debian",
+    "res/pam.d/rustdesk.suse": "res/pam.d/foxxdesk.suse",
+    # No WiX SDK, todos os .wxs do diretório entram no build; manter RustDesk.wxs
+    # junto com FoxxDesk.wxs duplica ComponentGroup:Components e Component:App.StartMenu.
     "res/msi/Package/Components/RustDesk.wxs": "res/msi/Package/Components/FoxxDesk.wxs",
 }
 
@@ -471,6 +422,7 @@ OPTIONAL_FILES: set[str] = {
 
 # Cópias seguras: não apaga o arquivo antigo por padrão.
 FILE_RENAMES: Dict[str, str] = {
+    ".github/workflows/rustdesk-build.yml": ".github/workflows/foxxdesk-build.yml",
     "flatpak/com.rustdesk.RustDesk.metainfo.xml": "flatpak/com.foxxdesk.client.metainfo.xml",
     "flatpak/com.rustdesk.client.metainfo.xml": "flatpak/com.foxxdesk.client.metainfo.xml",
     "flatpak/rustdesk.json": "flatpak/foxxdesk.json",
@@ -487,7 +439,6 @@ BRIDGE_COMPAT_SCRIPT = '#!/usr/bin/env python3\n"""Keep old Dart API name Rustde
 FOXXDESK_BUILD_WORKFLOW = r"""name: FoxxDesk Build
 
 on:
-  # Intentionally manual-only. Never run the expensive FoxxDesk build on push/PR.
   workflow_dispatch:
     inputs:
       upload_artifact:
@@ -502,28 +453,12 @@ on:
         default: "foxxdesk-nightly"
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 jobs:
-  preflight:
-    name: FoxxDesk preflight
-    runs-on: ubuntu-22.04
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          submodules: recursive
-
-      - name: Prepare and validate FoxxDesk source
-        uses: ./.github/actions/prepare-foxxdesk
-
   build:
     name: FoxxDesk reusable Flutter build
-    needs: preflight
-    permissions:
-      contents: write
-      actions: read
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
@@ -721,7 +656,7 @@ def protect_text(text: str) -> Tuple[str, Dict[str, str]]:
 
 
 def restore_text(text: str, tokens: Dict[str, str]) -> str:
-    for token, original in tokens.items():
+    for token, original in reversed(list(tokens.items())):
         text = text.replace(token, original)
     return text
 
@@ -854,7 +789,6 @@ def patch_config_rs(rel: str, text: str, args: argparse.Namespace) -> str:
         text,
         count=1,
     )
-
 
     # ID server / rendezvous compilado.
     text = re.sub(
@@ -1428,7 +1362,7 @@ def ensure_v25_generated_files(target: Path, args: argparse.Namespace, report: D
         args,
         report,
         backup_root,
-        "garantir workflow FoxxDesk manual-only",
+        "criar workflow principal FoxxDesk se ausente",
         create_only=True,
     )
     _record_generated_text_file(
@@ -1454,38 +1388,39 @@ def ensure_v25_generated_files(target: Path, args: argparse.Namespace, report: D
 
 
 def ensure_hbb_common_before_branding(target: Path, args: argparse.Namespace, report: Dict[str, Any]) -> None:
-    """Sincroniza hbb_common pela revisão compatível; nunca baixa a branch main.
-
-    A revisão vem do gitlink do submódulo quando disponível ou de
-    .foxxdesk/foxxdesk.config.json/versão do Cargo.toml. Isso evita misturar uma release
-    do RustDesk com hbb_common mais novo.
-    """
+    """Baixa libs/hbb_common antes do rebrand quando estiver ausente/incompleto, com opção de refresh forçado."""
     rel = "libs/hbb_common"
-    helper = target / "scripts/foxxdesk_sync_hbb_common.py"
+    cargo_toml = target / rel / "Cargo.toml"
+    needs_download = bool(getattr(args, "refresh_hbb_common", False)) or not cargo_toml.exists()
     report["analyzed_files"].append(rel)
-    if not helper.is_file():
-        report["pending"].append({"file": rel, "message": "helper scripts/foxxdesk_sync_hbb_common.py ausente; não é seguro baixar hbb_common/main"})
-        return
-
-    cmd = [sys.executable, str(helper), "--target", str(target)]
-    if getattr(args, "refresh_hbb_common", False):
-        cmd.append("--force")
-    if args.dry_run:
-        cmd.append("--check")
-    try:
-        cp = subprocess.run(cmd, cwd=str(target), check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    except OSError as exc:
-        report["pending"].append({"file": rel, "message": f"falha ao executar sincronizador hbb_common: {exc}"})
-        return
-    if cp.returncode != 0:
-        msg = (cp.stderr or cp.stdout or "falha desconhecida").strip()
-        report["pending"].append({"file": rel, "message": f"hbb_common incompatível/não sincronizado: {msg}"})
-        return
-    if "(sincronizado)" in cp.stdout:
-        report["changed_files"].append(rel)
-        report["changes"].append({"file": rel, "line": 1, "status": "sincronizado", "action": "restaurar revisão hbb_common compatível", "message": cp.stdout.strip()})
-    else:
+    if not needs_download:
         report["already_applied_files"].append(rel)
+        return
+    cmd = """rm -rf libs/hbb_common hbb_common-main hbb_common.zip
+curl -L https://github.com/rustdesk/hbb_common/archive/refs/heads/main.zip -o hbb_common.zip
+unzip hbb_common.zip
+mv hbb_common-main libs/hbb_common
+rm hbb_common.zip"""
+    report["changed_files"].append(rel)
+    report["changes"].append({
+        "file": rel,
+        "line": 1,
+        "status": "baixaria" if args.dry_run else "baixado/atualizado",
+        "action": "garantir hbb_common antes do rebrand",
+        "message": "usa o comando solicitado para restaurar libs/hbb_common antes de aplicar o brand" + (" (refresh forçado)" if getattr(args, "refresh_hbb_common", False) else " (ausente/incompleto)"),
+    })
+    if args.dry_run:
+        return
+    try:
+        subprocess.run(["bash", "-lc", cmd], cwd=str(target), check=True)
+    except FileNotFoundError:
+        report["pending"].append({"file": rel, "message": "bash não encontrado para executar o comando de download do hbb_common"})
+        return
+    except subprocess.CalledProcessError as exc:
+        report["pending"].append({"file": rel, "message": f"falha ao baixar hbb_common antes do rebrand: exit {exc.returncode}"})
+        return
+    if not cargo_toml.exists():
+        report["pending"].append({"file": rel, "message": "download do hbb_common terminou, mas libs/hbb_common/Cargo.toml não foi encontrado"})
 
 
 def patch_copyright_v25(rel: str, text: str) -> str:
@@ -1583,12 +1518,6 @@ def apply_file_renames(target: Path, args: argparse.Namespace, report: Dict[str,
 
 
 def process_one_file(target: Path, rel: str, args: argparse.Namespace, report: Dict[str, Any], backup_root: Optional[Path]) -> None:
-    if rel in NEVER_PATCH_FILES:
-        report["ignored_files"].append(rel + " (protegido; nunca alterado pelo rebrand)")
-        return
-    if getattr(args, "preserve_hbb_common", False) and rel.startswith("libs/hbb_common/"):
-        report["ignored_files"].append(rel + " (submódulo upstream preservado; defaults FoxxDesk ficam no crate principal)")
-        return
     if is_skipped_path(rel):
         report["ignored_files"].append(rel)
         return
@@ -1678,37 +1607,20 @@ def cleanup_obsolete_after_rename_files(target: Path, args: argparse.Namespace, 
                 report["pending"].append({"file": old_rel, "message": f"falha ao remover arquivo obsoleto: {exc}"})
 
 
-def _git_index_mode(target: Path, rel: str) -> Optional[str]:
-    """Return Git index mode (100755/100644/160000) when available."""
-    try:
-        cp = subprocess.run(
-            ["git", "ls-files", "--stage", "--", rel], cwd=str(target),
-            check=False, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-    except OSError:
-        return None
-    for line in cp.stdout.splitlines():
-        m = re.match(r"^(\d{6})\s+[0-9a-fA-F]{40}\s+\d+\s+", line)
-        if m:
-            return m.group(1)
-    return None
-
-
 def ensure_executable_permissions(target: Path, args: argparse.Namespace, report: Dict[str, Any], backup_root: Optional[Path]) -> None:
-    """Apply POSIX executable bits only where the host filesystem supports them."""
+    '''Marca scripts críticos como executáveis para CI Linux/macOS.
+
+    Importante: o chmod no filesystem precisa ser seguido de `git add` para o
+    Git registrar o modo 100755. Isso cobre o caso de
+    `flutter/ndk_arm64.sh`, `flutter/build_android_deps.sh` e também `build.py`.
+    '''
     for rel in sorted(EXECUTABLE_FILES):
         path = target / rel
         if not path.exists() or not path.is_file():
-            if rel == "build.py":
+            # Só marca como ausente o que é realmente obrigatório na raiz.
+            # Outros scripts podem não existir em versões/forks diferentes.
+            if rel in {"build.py"}:
                 report["missing_files"].append(rel)
-            continue
-        report["analyzed_files"].append(rel)
-        if os.name == "nt":
-            git_mode = _git_index_mode(target, rel)
-            if git_mode == "100755":
-                report["already_applied_files"].append(rel)
-            else:
-                report["ignored_files"].append(rel + f" (Windows: chmod POSIX não aplicável; git mode={git_mode or 'desconhecido'})")
             continue
         try:
             mode = path.stat().st_mode
@@ -1716,12 +1628,14 @@ def ensure_executable_permissions(target: Path, args: argparse.Namespace, report
             report["pending"].append({"file": rel, "message": f"falha ao ler permissões: {exc}"})
             continue
         desired = mode | 0o111
+        report["analyzed_files"].append(rel)
         if mode == desired:
             report["already_applied_files"].append(rel)
             continue
         report["changed_files"].append(rel)
         report["changes"].append({
-            "file": rel, "line": 1,
+            "file": rel,
+            "line": 1,
             "status": "chmod +x" if args.apply else "aplicaria chmod +x",
             "action": "garantir bit executável no Git/CI",
             "message": "marca como executável; rode git add para registrar modo 100755",
@@ -1850,7 +1764,7 @@ def build_report(report: Dict[str, Any], args: argparse.Namespace, target: Path)
         "- Payload/ZIP/manifesto externo: `não`",
         "- Espelhamento/substituição de arquivo inteiro por referência antiga: `não`",
         f"- Perfil: `{args.profile}`",
-        "- Estratégia: `patch-only; não espelha arquivos inteiros; full = TODOS os arquivos da allowlist + proteção de upstream + fixes Flutter Windows/bridge + portable packer path guard v17 + chmod executável completo + MSI duplicate guard v18 + embedded server/relay/key defaults ocultos + artefatos limpos v20 + ajustes seguros de driver/impressora v21 + AppData Local FoxxDesk e limpeza final de driver v22 + V26 cleanup definitivo do flutter-build.yml`",
+        "- Estratégia: `patch-only 1.5.4; preserva dependências, FFI, driver assinado, traduções e verificações upstream; configura servidor via defaults visíveis`",
         "- Observação: se aparecerem apenas ~13 arquivos, você provavelmente executou a v9 safe ou usou --profile safe.",
         "",
         "## Valores dinâmicos",
@@ -1961,14 +1875,6 @@ def patch_config_rs(rel: str, text: str, args: argparse.Namespace) -> str:  # ty
     text = re.sub(
         r'pub const DEFAULT_CUSTOM_CLIENT_KEY: &str = "[^"]*";',
         f'pub const DEFAULT_CUSTOM_CLIENT_KEY: &str = "{key}";',
-        text,
-        count=1,
-    )
-    # Keep the public application name independent from internal RustDesk API/crate
-    # names. This is intentionally explicit and works in the conservative profile.
-    text = re.sub(
-        r'pub static ref APP_NAME: RwLock<String> = RwLock::new\("[^"]*"\.to_owned\(\)\);',
-        'pub static ref APP_NAME: RwLock<String> = RwLock::new("FoxxDesk".to_owned());',
         text,
         count=1,
     )
@@ -2960,8 +2866,8 @@ def ensure_v25_generated_files(target: Path, args: argparse.Namespace, report: D
         args,
         report,
         backup_root,
-        "criar gerador de assets de ícone FoxxDesk somente se ausente",
-        create_only=True,
+        "criar/atualizar gerador de assets de ícone FoxxDesk",
+        create_only=False,
     )
 
 
@@ -2987,21 +2893,13 @@ def setup_logging_v28(target: Path, args: argparse.Namespace, report: Dict[str, 
     logging.info("FoxxDesk rebrand %s iniciado", SCRIPT_VERSION)
     logging.info("Target: %s", target)
     logging.info("Modo: %s | profile=%s | scan_all=%s", "apply" if args.apply else "dry-run", args.profile, args.scan_all)
-    
-    if getattr(args, "icons_managed_externally", False):
-        logging.info("Icon assets: pipeline externo foxxdesk_prepare.py")
-    else:
-        logging.info("Icon assets: %s | source=%s", bool(getattr(args, "apply_icon_assets", False)), getattr(args, "icon_source", "res/icon.png"))
+    logging.info("Icon assets: %s | source=%s", bool(getattr(args, "apply_icon_assets", False)), getattr(args, "icon_source", "res/icon.png"))
 
 
 def run_icon_assets_v28(target: Path, args: argparse.Namespace, report: Dict[str, Any]) -> None:
     """Executa o gerador de ícones apenas quando --apply-icon-assets for informado."""
     rel = "scripts/apply_foxxdesk_icon.py"
     report["analyzed_files"].append(rel)
-    if getattr(args, "icons_managed_externally", False):
-        logging.info("Icon assets: gerenciados externamente por foxxdesk_prepare.py")
-        report["already_applied_files"].append("icon assets (pipeline externo)")
-        return
     if not getattr(args, "apply_icon_assets", False):
         logging.info("Icon assets: pulado porque --apply-icon-assets não foi informado")
         report["ignored_files"].append("icon assets (flag --apply-icon-assets não informada)")
@@ -3046,7 +2944,7 @@ def run_icon_assets_v28(target: Path, args: argparse.Namespace, report: Dict[str
         logging.warning("Icon assets stderr:\n%s", completed.stderr.strip())
 
     if completed.returncode != 0:
-        report["pending"].append({"file": rel, "message": f"gerador de ícones falhou com exit {completed.returncode}; veja icon_assets_report.md e rebrand_v40.log"})
+        report["pending"].append({"file": rel, "message": f"gerador de ícones falhou com exit {completed.returncode}; veja icon_assets_report.md e rebrand_v35.log"})
         return
 
     changed_match = re.search(r"arquivos alterados:\s*(\d+)", completed.stdout or "")
@@ -3257,8 +3155,8 @@ def validate_build_safety(target: Path, report: Dict[str, Any]) -> None:  # type
 
 
 def setup_logging_v28(target: Path, args: argparse.Namespace, report: Dict[str, Any]) -> None:  # type: ignore[override]
-    """V36: mantém flags de logging e usa rebrand_v40.log por padrão."""
-    log_path = Path(args.log_file).expanduser().resolve() if getattr(args, "log_file", None) else target / "rebrand_v40.log"
+    """V30: mantém flags de logging da V28, mas usa rebrand_v35.log por padrão."""
+    log_path = Path(args.log_file).expanduser().resolve() if getattr(args, "log_file", None) else target / "rebrand_v35.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     level = logging.DEBUG if getattr(args, "verbose", False) else logging.INFO
     root_logger = logging.getLogger()
@@ -3278,11 +3176,7 @@ def setup_logging_v28(target: Path, args: argparse.Namespace, report: Dict[str, 
     logging.info("FoxxDesk rebrand %s iniciado", SCRIPT_VERSION)
     logging.info("Target: %s", target)
     logging.info("Modo: %s | profile=%s | scan_all=%s", "apply" if args.apply else "dry-run", args.profile, args.scan_all)
-    
-    if getattr(args, "icons_managed_externally", False):
-        logging.info("Icon assets: pipeline externo foxxdesk_prepare.py")
-    else:
-        logging.info("Icon assets: %s | source=%s", bool(getattr(args, "apply_icon_assets", False)), getattr(args, "icon_source", "res/icon.png"))
+    logging.info("Icon assets: %s | source=%s", bool(getattr(args, "apply_icon_assets", False)), getattr(args, "icon_source", "res/icon.png"))
 
 
 # ---------------------------------------------------------------------------
@@ -3742,17 +3636,12 @@ def _v32_risks(target: Path) -> list[tuple[str, str]]:
 
     for rel in ['res/DEBIAN/preinst', 'res/DEBIAN/postinst', 'res/DEBIAN/prerm', 'res/DEBIAN/postrm']:
         p = target / rel
-        if not p.exists():
-            continue
-        if os.name == 'nt':
-            # Windows has no authoritative POSIX executable bit. The Ubuntu
-            # preflight for the same commit validates it before build fan-out.
-            continue
-        try:
-            if p.stat().st_mode & 0o111 == 0:
-                issues.append((rel, 'V32: maintainer script DEBIAN ainda não está executável no filesystem; rode apply e git add para registrar modo 100755'))
-        except OSError:
-            pass
+        if p.exists():
+            try:
+                if p.stat().st_mode & 0o111 == 0:
+                    issues.append((rel, 'V32: maintainer script DEBIAN ainda não está executável no filesystem; rode apply e git add para registrar modo 100755'))
+            except OSError:
+                pass
     return issues
 
 
@@ -3936,176 +3825,449 @@ def validate_build_safety(target: Path, report: Dict[str, Any]) -> None:  # type
     ]
 
 
-# -----------------------------------------------------------------------------
-# V40 - public text/vendor brand hardening
-# -----------------------------------------------------------------------------
-# Preserve internal protocol/API identifiers and legal upstream notices, but make
-# every user-facing translation/value use the configured public brand.  This
-# avoids broad identifier renames while preventing strings such as
-# "Desenvolvido por RustDesk" from leaking into FoxxDesk builds.
-_PRE_V40_PATCH_TEXT = patch_text
-_PRE_V40_VALIDATE_BUILD_SAFETY = validate_build_safety
+# ============================================================================
+# V35 / RustDesk 1.5.4: version-specific compatibility layer.
+# Do not carry forward the old Windows elevation, Flutter nullability and signed
+# printer-driver rewrites: upstream 1.5.4 has its own implementations.
+# ============================================================================
+UPSTREAM_VERSION = "1.5.4"
+UPSTREAM_REPO = "https://github.com/rustdesk/rustdesk.git"
+V35_LANG_KEYS: set[str] = set()
 
-_LANG_TUPLE_RE_V40 = re.compile(
-    r'(\(\s*"(?:[^"\\]|\\.)*"\s*,\s*")((?:[^"\\]|\\.)*)("\s*\))',
-    re.S,
-)
+# Exact new files added/moved in 1.5.4. Keep protocol/FFI identifiers upstream.
+V35_EXTRA = {
+    "libs/base/src/platform/mod.rs", "libs/scrap/src/common/drmtap_dl.rs",
+    "src/ui.rs", "flutter/lib/desktop/pages/desktop_home_page.dart",
+    "flutter/lib/desktop/widgets/tabbar_widget.dart", "flutter/lib/mobile/pages/home_page.dart",
+    "flutter/lib/web/bridge.dart", "src/auth_2fa.rs",
+    "src/whiteboard/linux.rs", "src/whiteboard/macos.rs", "src/whiteboard/windows.rs",
+    "appimage/build-apprun.sh", "appimage/apprun-no-empty-library-path.patch",
+    "appimage/apprun-split-arguments.patch",
+}
+ALLOWED_FILES = sorted((set(ALLOWED_FILES) | V35_EXTRA) - {
+    "flutter/lib/plugin/manager.dart", "flutter/lib/plugin/widgets/desc_ui.dart",
+    "src/plugin/callback_msg.rs", "src/plugin/errno.rs", "src/plugin/manager.rs", "src/plugin/plugins.rs",
+    "src/platform/linux_desktop_manager.rs", "src/lang/ptbr.rs",
+    "res/pam.d/foxxdesk.debian", "res/pam.d/foxxdesk.suse",
+})
+OPTIONAL_FILES.update({"libs/hbb_common/src/fs.rs", "libs/hbb_common/src/platform/linux.rs", "libs/hbb_common/src/platform/mod.rs", "flutter/ios/Runner/GoogleService-Info.plist", "res/pam.d/foxxdesk.debian", "res/pam.d/foxxdesk.suse"})
+# Preserve internal namespaces, dependency branches, and signed driver names.
+PROTECT_PATTERNS = (
+    r"org\.rustdesk\.rustdesk/[A-Za-z0-9_/-]+",
+    r"/\@rustdesk/", r"rustdesk <info@rustdesk\.com>", r"RustDesk contributors", r"RustDeskPrinterDriver", r"rustdesk_printer_driver_v4-1\.4",
+    r"RustDesk v4 Printer Driver", r"rustdesk/engine", r"rustdesk\.com",
+    r'branch\s*=\s*"rustdesk(?:/|-)[A-Za-z0-9._/-]+"',
+    r'branch=rustdesk(?:/|-)[A-Za-z0-9._/-]+',
+) + PROTECT_PATTERNS
 
 
-def _replace_public_brand_token_v40(value: str) -> str:
-    return re.sub(r'(?i)rustdesk', lambda _m: APP_DISPLAY_NAME, value)
-
-
-def patch_language_values_v40(rel: str, text: str) -> str:
-    if rel == 'src/lang.rs':
-        # Upstream intentionally excluded powered_by_me from custom-brand
-        # substitution. FoxxDesk must not: it is a public attribution string.
-        text = re.sub(r'\n\s*&&\s*name\s*!=\s*"powered_by_me"', '', text, count=1)
+def _v35_build_workflow(rel: str, text: str) -> str:
+    # 1.5.4's new RPM/DEB checks MUST run before moving packages. Keep the upstream
+    # commands and new pin/checksum/lockfile logic, changing local names only.
+    if rel not in {".github/workflows/flutter-build.yml", ".github/workflows/playground.yml"}:
         return text
-    if not (rel.startswith('src/lang/') and rel.endswith('.rs')):
+    # Leave public RustDesk release publishing/metadata intact. A fork cannot sign
+    # as upstream. These jobs are gated by the upstream repository and opt-in input.
+    chunks = text.splitlines(keepends=True)
+    in_public_update = False
+    out = []
+    for line in chunks:
+        if re.match(r'^  [A-Za-z0-9_-]+:\s*$', line):
+            in_public_update = bool(re.match(r'^  (?:publish-update|sign-update|publish-signed-update)', line))
+        if in_public_update:
+            out.append(line)
+            continue
+        # Local artifact and path names. Keep immutable URLs, job IDs, actions,
+        # artifact keys shared with other workflows, signing keys and signed driver.
+        line = re.sub(r'(?i)rustdesk\.app', 'FoxxDesk.app', line)
+        line = line.replace('/Contents/MacOS/RustDesk', '/Contents/MacOS/FoxxDesk')
+        line = line.replace('com.rustdesk.RustDesk', 'com.foxxdesk.client')
+        line = line.replace('rustdesk-portable-packer.exe', 'foxxdesk-portable-packer.exe')
+        line = re.sub(r'(?<![\w])rustdesk\.exe\b', 'foxxdesk.exe', line)
+        line = line.replace('\\rustdesk\\foxxdesk.exe', '\\foxxdesk\\foxxdesk.exe')
+        line = line.replace('rustdesk-msi-template', 'foxxdesk-msi-template')
+        line = line.replace('/usr/share/rustdesk', '/usr/share/foxxdesk').replace('usr/share/rustdesk', 'usr/share/foxxdesk')
+        line = line.replace('/usr/lib/rustdesk', '/usr/lib/foxxdesk').replace('usr/lib/rustdesk', 'usr/lib/foxxdesk')
+        line = re.sub(r'(?<![\w])rustdesk(?=-\$\{|\*\?\?|\*-\$\{|\*-riscv64|\*-\*|\-\*\.(?:deb|rpm|exe|msi|dmg))', 'foxxdesk', line)
+        line = line.replace('rustdesk-*-', 'foxxdesk-*-')
+        line = line.replace('rustdesk-test-${{', 'foxxdesk-test-${{')
+        line = line.replace('rustdesk*-${{', 'foxxdesk*-${{')
+        line = line.replace('rustdesk*.deb', 'foxxdesk*.deb')
+        line = line.replace('for f in rustdesk lib/', 'for f in foxxdesk lib/')
+        line = re.sub(r'(?<![\w])(?:\./|\.\./\.\./|\.\\)rustdesk(?=[/\\\s"\']|$)', lambda m: m.group(0).replace('rustdesk','foxxdesk'), line)
+        line = line.replace('path: rustdesk\n', 'path: foxxdesk\n').replace('path: "./rustdesk"','path: "./foxxdesk"')
+        line = line.replace('target/release/rustdesk ', 'target/release/foxxdesk ').replace('Release/rustdesk\n','Release/foxxdesk\n')
+        line = line.replace('appimage/rustdesk.deb','appimage/foxxdesk.deb').replace('flatpak/rustdesk.deb','flatpak/foxxdesk.deb')
+        # A bare flatpak manifest path is not the macOS notarization JSON.
+        if 'flatpak-builder ' in line:
+            line = line.replace('./rustdesk.json', './foxxdesk.json')
+        out.append(line)
+    text = ''.join(out)
+    # Keep the security-sensitive public release job exclusively upstream. The
+    # FoxxDesk build has its own manual workflow, without public update publishing.
+    return text
+
+
+def _v35_config(text: str, args: argparse.Namespace) -> str:
+    if "pub const DEFAULT_CUSTOM_CLIENT_KEY:" in text:
+        raise ValueError("hbb_common contém patch legado; use o submódulo original da tag 1.5.4")
+    # Use the upstream default-options map; users can inspect/change network
+    # settings. Do not rewrite get_option() or remove upstream authorization.
+    server = args.server or DEFAULT_SERVER
+    relay = args.relay or server
+    key = args.key or DEFAULT_KEY
+    def lit(v: str) -> str:
+        return json.dumps(v, ensure_ascii=False)
+    # Only modify exact known declarations, never silently skip unknown layouts.
+    text, n = re.subn(r'(pub static ref APP_NAME:\s*RwLock<String>\s*=\s*RwLock::new\(")[^"]+("\.to_owned\(\)\);)', r'\g<1>FoxxDesk\2', text, count=1)
+    if n != 1:
+        raise ValueError("hbb_common: declaração APP_NAME desconhecida")
+    default = ('pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> = RwLock::new(HashMap::from(['
+               '\n        ("custom-rendezvous-server".to_owned(), ' + lit(server) + '.to_owned()),'
+               '\n        ("relay-server".to_owned(), ' + lit(relay) + '.to_owned()),'
+               '\n        ("key".to_owned(), ' + lit(key) + '.to_owned()),\n    ]));')
+    pattern = r'pub static ref DEFAULT_SETTINGS:\s*RwLock<HashMap<String, String>>\s*=\s*(?:Default::default\(\)|RwLock::new\(HashMap::from\(\[.*?\]\)\));'
+    text, n = re.subn(pattern, lambda m: default, text, count=1, flags=re.S)
+    if n != 1:
+        raise ValueError("hbb_common: declaração DEFAULT_SETTINGS desconhecida")
+    return text
+
+
+def _v35_prepare_submodule(target: Path, args: argparse.Namespace, report: Dict[str, Any]) -> None:
+    rel = 'libs/hbb_common'
+    sub = target / rel
+    if (sub / 'Cargo.toml').is_file() and (sub / 'src/config.rs').is_file():
+        if args.refresh_hbb_common:
+            raise ValueError('Não substitua um hbb_common existente automaticamente. Use um checkout limpo da tag 1.5.4.')
+        return
+    if args.skip_hbb_common_download or args.dry_run:
+        report['pending'].append({'file': rel, 'message': 'hbb_common ausente: use clone --recurse-submodules da tag 1.5.4; não use a branch main.'})
+        return
+    try:
+        # Gitlink in a normal checkout; do not reset a dirty or populated directory.
+        if (target / '.git').exists():
+            subprocess.run(['git', 'submodule', 'update', '--init', '--recursive', '--', rel], cwd=target, check=True)
+        else:
+            # GitHub's source ZIP omits gitlinks. Fetch only the official tag and
+            # read its gitlink; never fetch arbitrary main or copy the old fork.
+            if sub.exists() and any(sub.iterdir()):
+                raise ValueError('hbb_common incompleto e não vazio; preserve os arquivos e use checkout limpo.')
+            with tempfile.TemporaryDirectory(prefix='foxxdesk-upstream-') as d:
+                repo = Path(d) / 'upstream'
+                subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+                subprocess.run(['git', '-C', str(repo), 'fetch', '--depth=1', UPSTREAM_REPO, 'refs/tags/' + UPSTREAM_VERSION], check=True)
+                line = subprocess.check_output(['git', '-C', str(repo), 'ls-tree', 'FETCH_HEAD', rel], text=True).strip()
+                match = re.fullmatch(r'160000 commit ([0-9a-f]{40})\tlibs/hbb_common', line)
+                if not match:
+                    raise ValueError('gitlink hbb_common não encontrado na tag oficial')
+                clone = Path(d) / 'hbb_common'
+                subprocess.run(['git', 'init', '-q', str(clone)], check=True)
+                subprocess.run(['git', '-C', str(clone), 'fetch', '--depth=1', 'https://github.com/rustdesk/hbb_common.git', match[1]], check=True)
+                subprocess.run(['git', '-C', str(clone), 'checkout', '--detach', 'FETCH_HEAD'], check=True)
+                subprocess.run(['git', '-C', str(clone), 'submodule', 'update', '--init', '--recursive'], check=True)
+                shutil.copytree(clone, sub, dirs_exist_ok=True, ignore=shutil.ignore_patterns('.git'))
+                logging.info('hbb_common obtido no gitlink oficial %s', match[1])
+    except (OSError, subprocess.CalledProcessError, ValueError) as e:
+        report['pending'].append({'file': rel, 'message': f'Falha ao obter submódulo exato: {e}'})
+    if not (sub / 'src/config.rs').exists():
+        report['pending'].append({'file': rel, 'message': 'hbb_common ainda incompleto'})
+
+
+def _v35_preserve_translation_keys(text: str) -> tuple[str, dict[str,str]]:
+    tokens = {}
+    def repl(m):
+        if m.group(2) not in V35_LANG_KEYS:
+            return m.group(0)
+        token = f'@@V35_LANG_KEY_{len(tokens)}@@'
+        tokens[token] = m.group(0)
+        return token
+    # Preserve actual localization keys used by translate()/tr()/Rust helpers,
+    # not standalone visible labels such as product names.
+    return re.sub(r'(["\'])([^"\'\n]*RustDesk[^"\'\n]*)\1', repl, text), tokens
+
+
+def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
+    text = normalize_lf(text)
+    # These are upstream public-update/protocol contracts and translation tables;
+    # FoxxDesk is a custom client, not the official RustDesk update publisher.
+    if rel.startswith(('src/lang/', 'src/updater/', 'src/update_metadata/','res/update/')) or rel in {
+        'src/lang.rs','src/updater.rs','src/update_metadata.rs','src/update_metadata_tests.rs','src/manual_update.rs',
+        'libs/remote_printer/src/setup/driver.rs','res/job.py',
+    }:
         return text
-
-    def repl(match: re.Match[str]) -> str:
-        before, value, after = match.groups()
-        return before + _replace_public_brand_token_v40(value) + after
-
-    return _LANG_TUPLE_RE_V40.sub(repl, text)
-
-
-def patch_public_vendor_and_literals_v40(rel: str, text: str) -> str:
-    # Public Flutter title still hardcoded upstream in compatible UI mode.
-    if rel == 'flutter/lib/desktop/widgets/tabbar_widget.dart':
-        text = re.sub(
-            r'(?m)(child:\s*const\s+Text\(\s*)"RustDesk"',
-            lambda m: m.group(1) + f'"{APP_DISPLAY_NAME}"',
-            text,
-            count=1,
-        )
-
-    # About dialog / legacy Sciter UI copyright. Legal license files are not
-    # touched here; only the app's own visible copyright field is rebranded.
-    if rel in {'flutter/lib/desktop/pages/desktop_setting_page.dart', 'src/ui/index.tis'}:
-        text = re.sub(r'Purslane Tech Pte\. Ltd\.?', COPYRIGHT_OWNER, text)
-        text = re.sub(r'Purslane Ltd\.?', COPYRIGHT_OWNER, text)
-
+    if rel == 'libs/hbb_common/src/config.rs':
+        return _v35_config(text, args)
+    if rel in {'.github/workflows/flutter-build.yml','.github/workflows/playground.yml'}:
+        return _v35_build_workflow(rel,text)
+    if rel.startswith('.github/workflows/'):
+        text = patch_codegen_submodule_guard(rel, text)
+        return patch_bridge_workflow_compat(rel, text)
+    # Retain the existing brand mechanics without replaying outdated source fixes.
+    text = patch_cargo_toml(rel, text)
+    if rel == "Cargo.toml":
+        text = text.replace('authors = ["FoxxDesk / MGN"]', 'authors = ["rustdesk <info@rustdesk.com>", "FoxxDesk / MGN"]')
+    text = patch_cargo_lock(rel, text)
+    text = patch_build_py(rel, text, args)
+    text = patch_build_py_bridge_compat(rel, text)
+    text = patch_package_scripts(rel, text, args)
+    if args.profile == 'full' or rel in SAFE_CORE_FILES:
+        if rel.startswith(('src/','flutter/lib/')):
+            text, tokens = _v35_preserve_translation_keys(text)
+        else:
+            tokens = {}
+        text = safe_brand_replacements(text)
+        text = restore_text(text, tokens)
+    # Correct local paths that the upstream repo-name protection masks.
+    for a,b in {
+        '/usr/share/rustdesk/rustdesk':'/usr/share/foxxdesk/foxxdesk',
+        '/usr/share/foxxdesk/rustdesk':'/usr/share/foxxdesk/foxxdesk',
+        'usr/share/rustdesk/rustdesk':'usr/share/foxxdesk/foxxdesk',
+        '/app/share/rustdesk/rustdesk':'/app/share/foxxdesk/foxxdesk',
+        'branch = "foxxdesk-0.22"':'branch = "rustdesk-0.22"',
+        'branch = "foxxdesk-patches"':'branch = "rustdesk-patches"',
+        'branch=foxxdesk-0.22':'branch=rustdesk-0.22',
+        'branch=foxxdesk-patches':'branch=rustdesk-patches',
+    }.items():
+        text = text.replace(a,b)
+    if rel == 'src/common.rs':
+        # Preserve official update origin and public domain security classification.
+        # A branded client MUST NOT pass is_custom_client() as the public app.
+        text = text.replace('["foxxdesk", "foxxdesk", "releases", "tag", release_id', '["rustdesk", "rustdesk", "releases", "tag", release_id')
+        text = text.replace('.eq("FoxxDesk")', '.eq("RustDesk")').replace('get_app_name() != "FoxxDesk"','get_app_name() != "RustDesk"')
+        text = text.replace('Update URL is not a FoxxDesk release tag URL','Update URL is not a RustDesk release tag URL')
+        text = text.replace('let app_name = if app_name.eq_ignore_ascii_case("foxxdesk") {\n                "FoxxDesk"\n            } else {\n                app_name\n            };','let app_name = if app_name.eq_ignore_ascii_case("foxxdesk") {\n                "FoxxDesk"\n            } else {\n                app_name\n            };')
+    if rel == 'flutter/lib/web/bridge.dart':
+        text = text.replace('!= "FoxxDesk"','!= "RustDesk"')
+    if rel == 'flutter/lib/desktop/pages/desktop_home_page.dart':
+        # The promotion for the official download should not appear in our fork.
+        text = text.replace("mainUriPrefixSync().contains('foxxdesk')", "mainUriPrefixSync().contains('rustdesk')")
+    if rel in {'src/platform/windows.rs','libs/portable/src/main.rs'}:
+        # Retain the separate Sciter temp directory, not a shared install path.
+        text = text.replace('"rustdesk-sciter"','"foxxdesk-sciter"')
+    if rel == 'res/msi/CustomActions/RemotePrinter.cpp':
+        text = text.replace('L"FoxxDesk v4 Printer Driver"','L"RustDesk v4 Printer Driver"')
+    if rel == 'libs/remote_printer/src/lib.rs':
+        text = text.replace('"FoxxDesk v4 Printer Driver"','"RustDesk v4 Printer Driver"')
     if rel == 'res/msi/preprocess.py':
-        # Change only CLI defaults. Keep regexes that recognize upstream legal
-        # attribution in License.rtf so the processor remains compatible.
-        text = re.sub(
-            r'("--app-name",\s*type=str,\s*default=")RustDesk("\s*,)',
-            lambda m: m.group(1) + APP_DISPLAY_NAME + m.group(2),
-            text,
-            count=1,
-        )
-        text = re.sub(
-            r'(default=")Purslane Tech Pte\. Ltd\.("\s*,)',
-            lambda m: m.group(1) + COPYRIGHT_OWNER + m.group(2),
-            text,
-            count=1,
-        )
+        text = text.replace('website foxxdesk.com and other ', 'website rustdesk.com and other ')
+    if rel == 'src/platform/macos.rs':
+        text = text.replace('info("com.carriez.foxxdesk")','info("com.carriez.rustdesk")').replace('[("com.carriez.foxxdesk", true)', '[("com.carriez.rustdesk", true)')
+    if rel == 'res/osx-dist.sh':
+        text = text.replace('/Contents/MacOS/RustDesk','/Contents/MacOS/FoxxDesk')
+    if rel == 'build.py':
+        text = text.replace('tmpdeb/usr/share/foxxdesk/rustdesk','tmpdeb/usr/share/foxxdesk/foxxdesk')
+        homepage = normalize_homepage(args.homepage or args.server or DEFAULT_SERVER)
+        if homepage:
+            text = re.sub(r'(?m)^Homepage: [^\n]+$', lambda m: f'Homepage: {homepage}', text)
+        if args.maintainer_email:
+            text = re.sub(r'(?m)^Maintainer: [^\n]+$', lambda m: f'Maintainer: FoxxDesk / MGN <{args.maintainer_email}>', text)
 
-    if rel == 'res/msi/Package/Language/Package.en-us.wxl':
-        # IDs are stable WiX lookup keys; only Value= is public text.
-        def wxl_repl(match: re.Match[str]) -> str:
-            return match.group(1) + _replace_public_brand_token_v40(match.group(2)) + match.group(3)
-        text = re.sub(r'(<String\b[^>]*\bValue=")([^"]*)(")', wxl_repl, text)
-
-    # Harden metadata variants that may use the newer upstream company spelling.
-    if rel in {'Cargo.toml', 'libs/portable/Cargo.toml', 'flutter/macos/Runner/Configs/AppInfo.xcconfig', 'flutter/windows/runner/Runner.rc'}:
-        text = re.sub(r'Purslane Tech Pte\. Ltd\.?', COPYRIGHT_OWNER, text)
-        text = re.sub(r'Purslane Ltd\.?', COPYRIGHT_OWNER, text)
     return text
 
 
-def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:  # type: ignore[override]
-    text = _PRE_V40_PATCH_TEXT(rel, text, args)
-    text = patch_language_values_v40(rel, text)
-    text = patch_public_vendor_and_literals_v40(rel, text)
-    return text
+FOXXDESK_BUILD_WORKFLOW = FOXXDESK_BUILD_WORKFLOW.replace('      upload-tag: ${{ inputs.upload_tag }}', '      upload-tag: ${{ inputs.upload_tag }}\n      publish-update-metadata: false')
+
+# Only the generated bridge alias is still necessary; legacy Dart patches are not.
+BRIDGE_COMPAT_SCRIPT = '''#!/usr/bin/env python3
+from pathlib import Path
+import re
+p = Path("flutter/lib/generated_bridge.dart")
+s = p.read_text(encoding="utf-8")
+if re.search(r"(?m)^\\s*(?:class|typedef)\\s+RustdeskImpl\\b", s):
+    print("RustdeskImpl: OK")
+elif re.search(r"(?m)^\\s*class\\s+FoxxdeskImpl\\b", s):
+    p.write_text(s.rstrip() + "\\n\\ntypedef RustdeskImpl = FoxxdeskImpl;\\n", encoding="utf-8")
+    print("RustdeskImpl: alias added")
+else:
+    raise SystemExit("Unknown generated bridge API; refusing to guess an implementation")
+'''
+WINDOWS_FLUTTER_BUILD_FIX_SCRIPT = '''#!/usr/bin/env python3
+# 1.5.4: only generated FFI alias, no legacy Dart source rewrites.
+from pathlib import Path
+import runpy
+p = Path("flutter/lib/generated_bridge.dart")
+if p.is_file():
+    runpy.run_path("scripts/fix_generated_bridge_compat.py", run_name="__main__")
+else:
+    print("Generate bridge first via upstream workflow or build.py.")
+'''
 
 
-def _v40_public_brand_risks(target: Path) -> list[tuple[str, str]]:
-    issues: list[tuple[str, str]] = []
-    lang_rs = target / 'src/lang.rs'
-    if lang_rs.is_file():
-        t = normalize_lf(lang_rs.read_text(encoding='utf-8', errors='ignore'))
-        if re.search(r'&&\s*name\s*!=\s*"powered_by_me"', t):
-            issues.append(('src/lang.rs', 'V40: powered_by_me ainda está excluído da substituição de marca'))
-
-    for p in sorted((target / 'src/lang').glob('*.rs')) if (target / 'src/lang').is_dir() else []:
-        rel = p.relative_to(target).as_posix()
-        t = p.read_text(encoding='utf-8', errors='ignore')
-        for m in _LANG_TUPLE_RE_V40.finditer(t):
-            value = m.group(2)
-            if re.search(r'(?i)rustdesk', value):
-                issues.append((rel, 'V40: valor de tradução público ainda contém RustDesk'))
-                break
-
-    public_vendor_files = {
-        'flutter/lib/desktop/pages/desktop_setting_page.dart',
-        'src/ui/index.tis',
-        'flutter/macos/Runner/Configs/AppInfo.xcconfig',
-        'flutter/windows/runner/Runner.rc',
-    }
-    for rel in sorted(public_vendor_files):
+def validate_build_safety(target: Path, report: Dict[str, Any]) -> None:
+    def issue(rel, message):
+        item = {'file':rel,'message':message}
+        if item not in report['pending']:
+            report['pending'].append(item)
+    for rel in ['Cargo.toml', 'Cargo.lock', 'libs/portable/Cargo.toml', 'libs/portable/Cargo.lock']:
         p = target / rel
         if not p.is_file():
+            issue(rel,'Manifesto/lockfile ausente')
             continue
-        t = p.read_text(encoding='utf-8', errors='ignore')
-        if re.search(r'Purslane(?: Tech Pte\.)? Ltd\.?', t, flags=re.I):
-            issues.append((rel, 'V40: metadado/UI público ainda contém Purslane'))
+        try:
+            tomllib.loads(p.read_text(encoding='utf-8'))
+        except (ValueError,OSError) as e:
+            issue(rel,f'TOML inválido: {e}')
+        if '@@FOXXDESK_PROTECT_' in p.read_text():
+            issue(rel,'Marcador interno de proteção não restaurado')
+        if re.search(r'branch(?:\s*=\s*"|=)foxxdesk(?:/|-)',p.read_text()):
+            issue(rel,'Branch upstream foi renomeada indevidamente')
+    for rel in set(report.get("changed_files", [])):
+        p = target / rel
+        if p.is_file() and p.suffix not in BINARY_EXTS:
+            try:
+                if "@@FOXXDESK_PROTECT_" in p.read_text(encoding="utf-8"):
+                    issue(rel,"Marcador de proteção não restaurado")
+            except (UnicodeError, OSError):
+                pass
+    cfg = target / 'libs/hbb_common/src/config.rs'
+    if not cfg.is_file():
+        issue(str(cfg.relative_to(target)), 'Submódulo hbb_common ausente; compilação não validada')
+    elif 'RwLock::new("FoxxDesk".to_owned());' not in cfg.read_text():
+        issue(str(cfg.relative_to(target)), 'APP_NAME não aplicado')
+    wf = target / '.github/workflows/flutter-build.yml'
+    if wf.is_file():
+        t = wf.read_text()
+        for needle in ['check_rpm_drm "$name"','--enforce-lockfile','SHA-256 mismatch','foxxdesk.exe','/usr/lib/foxxdesk/libdrmtap.so.0','FoxxDesk.app/Contents/MacOS/FoxxDesk','RustDeskPrinterDriver']:
+            if needle not in t:
+                issue(str(wf.relative_to(target)),f'Contrato obrigatório ausente: {needle}')
+        for needle in ['V33: robust RPM artifact collection','V33: robust SUSE RPM artifact collection','./foxxdesk-msi-template/rustdesk.exe','\\rustdesk\\rustdesk.exe','/Contents/MacOS/RustDesk','target/release/rustdesk-portable-packer.exe']:
+            if needle in t:
+                issue(str(wf.relative_to(target)),f'Referência incompatível: {needle}')
+    for rel in ['res/msi/Package/Components/RustDesk.wxs']:
+        if (target/rel).exists() and (target/'res/msi/Package/Components/FoxxDesk.wxs').exists():
+            issue(rel,'Componente WiX duplicado')
+    for rel in ['build.py','scripts/fix_generated_bridge_compat.py','scripts/fix_foxxdesk_windows_flutter_build.py','scripts/apply_foxxdesk_icon.py']:
+        p=target/rel
+        if p.is_file():
+            try: compile(p.read_text(encoding='utf-8'),str(p),'exec')
+            except (ValueError,SyntaxError) as e: issue(rel,f'Python inválido: {e}')
 
-    tab = target / 'flutter/lib/desktop/widgets/tabbar_widget.dart'
-    if tab.is_file() and re.search(r'child:\s*const\s+Text\(\s*"RustDesk"', tab.read_text(encoding='utf-8', errors='ignore')):
-        issues.append(('flutter/lib/desktop/widgets/tabbar_widget.dart', 'V40: título público ainda está hardcoded como RustDesk'))
 
-    wxl = target / 'res/msi/Package/Language/Package.en-us.wxl'
-    if wxl.is_file():
-        t = wxl.read_text(encoding='utf-8', errors='ignore')
-        for m in re.finditer(r'<String\b[^>]*\bValue="([^"]*)"', t):
-            if re.search(r'(?i)rustdesk', m.group(1)):
-                issues.append(('res/msi/Package/Language/Package.en-us.wxl', 'V40: texto público MSI ainda contém RustDesk'))
-                break
-    return issues
-
-
-def validate_build_safety(target: Path, report: Dict[str, Any]) -> None:  # type: ignore[override]
-    _PRE_V40_VALIDATE_BUILD_SAFETY(target, report)
-    for rel, msg in _v40_public_brand_risks(target):
-        report['pending'].append({'file': rel, 'message': msg})
+def _v35_preflight(target: Path) -> None:
+    try:
+        package = tomllib.loads((target/'Cargo.toml').read_text(encoding='utf-8'))['package']
+    except (OSError,ValueError,KeyError) as e:
+        die(f'Raiz RustDesk inválida: {e}')
+    if package.get('version') != UPSTREAM_VERSION or package.get('name') not in {'rustdesk','foxxdesk'}:
+        die(f'V35 exige RustDesk {UPSTREAM_VERSION}; encontrado {package.get("name")} {package.get("version")}')
+    template=target/'src/lang/template.rs'
+    if template.is_file():
+        V35_LANG_KEYS.update(re.findall(r'\("([^"\n]+)",',template.read_text(encoding='utf-8')))
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Aplica rebrand FoxxDesk V39 patch-only, cross-platform e submodule-safe.")
+    p = argparse.ArgumentParser(description="Aplica rebrand FoxxDesk V35 patch-only para RustDesk 1.5.4.")
     p.add_argument("--target", default="./", help="Pasta raiz do projeto alvo. Padrão: ./")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Mostra o que seria alterado sem salvar arquivos do projeto, exceto relatório.")
     mode.add_argument("--apply", action="store_true", help="Aplica as alterações.")
     p.add_argument("--yes", action="store_true", help="Confirma automaticamente o modo --apply.")
-    p.add_argument("--server", default=None, help="Domínio/IP do servidor FoxxDesk. No fluxo recomendado este valor vem de .foxxdesk/foxxdesk.config.json; não grava branding em hbb_common.")
-    p.add_argument("--relay", default=None, help="Domínio/IP do relay FoxxDesk. No fluxo recomendado vem do JSON central; o default runtime fica no crate principal.")
-    p.add_argument("--key", default=None, help="Chave pública do hbbs. No fluxo recomendado vem do JSON central; não é gravada em hbb_common.")
-    p.add_argument("--display-name", default=None, help="Nome público do aplicativo. Padrão: FoxxDesk")
-    p.add_argument("--slug", default=None, help="Slug interno/pacote. Altere somente se souber que todos os identificadores internos são compatíveis.")
-    p.add_argument("--company", default=None, help="Empresa/detentora do copyright e metadados.")
+    p.add_argument("--server", default=None, help="Domínio/IP do servidor FoxxDesk. Se omitido, usa DEFAULT_SERVER e configura defaults visíveis em config.rs.")
+    p.add_argument("--relay", default=None, help="Domínio/IP do relay FoxxDesk. Se omitido, usa o mesmo valor do server e grava em config.rs/workflow.")
+    p.add_argument("--key", default=None, help="Chave pública do hbbs. Se omitida, usa DEFAULT_KEY e grava em config.rs/workflow.")
     p.add_argument("--maintainer-email", default=None, help="E-mail do mantenedor em metadados de pacote.")
     p.add_argument("--homepage", default=None, help="Homepage pública para metadados. Se omitido, usa --server.")
-    p.add_argument("--profile", choices=["safe", "runtime", "full"], default="safe", help="safe: núcleo mínimo; runtime: produto/build sem documentação (recomendado para updates/CI); full: allowlist completa para bootstrap/auditoria.")
+    p.add_argument("--profile", choices=["safe", "full"], default="full", help="full: TODOS os arquivos da allowlist com rebrand textual patch-only; safe: só correções críticas/build. Padrão: full.")
     p.add_argument("--scan-all", action="store_true", help="Opcional: varre todos os arquivos textuais fora das pastas ignoradas. Recomendado só com --profile full.")
     p.add_argument("--max-size", type=int, default=2_000_000, help="Tamanho máximo por arquivo textual analisado. Padrão: 2MB.")
     p.add_argument("--remove-old-renamed", action="store_true", help="Depois de copiar arquivos renomeados, remove os antigos. Use só após conferir o dry-run.")
-    p.add_argument("--refresh-hbb-common", action="store_true", help="Força restaurar libs/hbb_common na revisão compatível da versão; nunca usa a branch main.")
+    p.add_argument("--refresh-hbb-common", action="store_true", help="Força baixar novamente libs/hbb_common antes de aplicar o brand. Por padrão, baixa só se estiver ausente/incompleto.")
     p.add_argument("--skip-hbb-common-download", action="store_true", help="Não baixa libs/hbb_common automaticamente antes do brand, mesmo se estiver ausente.")
-    p.add_argument("--apply-icon-assets", action="store_true", help="V34: gera/atualiza os assets de ícone usando scripts/apply_foxxdesk_icon.py. Sem esta flag, só cria/atualiza o script helper.")
+    p.add_argument("--apply-icon-assets", action="store_true", help="V35: gera/atualiza os assets de ícone usando scripts/apply_foxxdesk_icon.py. Sem esta flag, só cria/atualiza o script helper.")
     p.add_argument("--icon-source", default="res/icon.png", help="Imagem fonte relativa ao projeto para gerar os ícones. Padrão: res/icon.png")
     p.add_argument("--icon-ios-background", default="#FFFFFF", help="Fundo usado para achatar ícones iOS/RGB. Padrão: #FFFFFF")
     p.add_argument("--icon-update-ios-contents", action="store_true", help="Também normaliza flutter/ios/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json")
-    p.add_argument("--icons-managed-externally", action="store_true", help="Ícones são tratados pelo foxxdesk_prepare.py; suprime o pipeline legado interno.")
-    p.add_argument("--preserve-hbb-common", action="store_true", help="Não altera nenhum arquivo dentro de libs/hbb_common; use com foxxdesk_runtime_defaults.py para CI/submódulo seguro.")
-    p.add_argument("--log-file", default=None, help="Arquivo de log detalhado. Padrão: <target>/rebrand_v40.log")
+    p.add_argument("--log-file", default=None, help="Arquivo de log detalhado. Padrão: <target>/rebrand_v35.log")
     p.add_argument("--verbose", action="store_true", help="Ativa logging DEBUG no arquivo/console.")
     p.add_argument("--quiet", action="store_true", help="Não imprime logs no console; mantém log em arquivo.")
     return p.parse_args()
+
+
+# V35.1: Android application identity, independent from stable ffi.FFI.
+ANDROID_OLD_ID = "com.carriez.flutter_hbb"
+ANDROID_NEW_ID = "com.foxxdesk"
+ANDROID_KOTLIN = "flutter/android/app/src/main/kotlin/"
+ANDROID_OLD_DIR = ANDROID_KOTLIN + "com/carriez/flutter_hbb"
+ANDROID_NEW_DIR = ANDROID_KOTLIN + "com/foxxdesk"
+ANDROID_CLASSES = (
+    "AudioRecordHandle", "BootReceiver", "DocumentDescriptors", "DocumentLogs",
+    "DocumentPicker", "DocumentStorage", "DocumentTree", "FloatingWindowService",
+    "InputService", "MainActivity", "MainApplication", "MainService",
+    "PermissionRequestTransparentActivity", "RdClipboardManager", "VolumeController", "common",
+)
+ANDROID_ID_FILES = (
+    "flutter/android/app/build.gradle",
+    "flutter/android/app/src/main/AndroidManifest.xml",
+    "flutter/android/app/src/debug/AndroidManifest.xml",
+    "flutter/android/app/src/profile/AndroidManifest.xml",
+    ANDROID_KOTLIN + "ffi.kt",
+    "flutter/linux/CMakeLists.txt",
+)
+
+
+def _android_identity_plan(target: Path):
+    """Plan and validate the complete identity migration before writing files."""
+    old, new = target / ANDROID_OLD_DIR, target / ANDROID_NEW_DIR
+    if old.exists() and new.exists():
+        raise ValueError("Android: existem os dois diretórios de pacote; resolva o conflito antes de aplicar")
+    base = old if old.is_dir() else new
+    if not base.is_dir():
+        raise ValueError("Android: diretório Kotlin esperado não encontrado")
+    files = sorted(base.rglob("*.kt"))
+    if not set(ANDROID_CLASSES).issubset({p.stem for p in files}):
+        raise ValueError("Android: conjunto de classes Kotlin incompleto")
+    plan = {}
+    for p in [*(target / r for r in ANDROID_ID_FILES), *files]:
+        original = p.read_bytes()
+        text = original.decode("utf-8")
+        if p.name == "KeyboardKeyEventMapper.kt" and re.search(r"(?m)^package hbb;?\s*$", text):
+            plan[p] = original
+            continue
+        if ANDROID_OLD_ID not in text and ANDROID_NEW_ID not in text:
+            raise ValueError(f"Android: identificador esperado ausente em {p.relative_to(target)}")
+        updated = text.replace(ANDROID_OLD_ID, ANDROID_NEW_ID)
+        if p in files and not re.search(r"(?m)^package com\.foxxdesk\s*$", updated):
+            raise ValueError(f"Android: declaração Kotlin inesperada em {p.name}")
+        if p.name == "ffi.kt" and not re.search(r"(?m)^package ffi\s*$", updated):
+            raise ValueError("Android: ffi.FFI deve manter o namespace original")
+        if p.name == "build.gradle":
+            for key in ("namespace", "applicationId"):
+                if not re.search(r'(?m)^\s*' + key + r'\s+["\']com\.foxxdesk["\']', updated):
+                    raise ValueError(f"Android: {key} não migrado")
+        plan[p] = updated.encode("utf-8")
+    # JNI exports and hard-coded class lookups must not depend on app identity.
+    for root in (target / "src", target / "libs"):
+        for p in root.rglob("*.rs"):
+            if any(part in {".git", "target"} for part in p.relative_to(root).parts):
+                continue
+            text = p.read_text(encoding="utf-8")
+            if re.search(r"fn\s+Java_(?!ffi_FFI_)|com/(?:carriez|foxxdesk)/", text):
+                raise ValueError(f"Android: contrato JNI inesperado em {p.relative_to(target)}")
+    return old, new, plan
+
+
+def _apply_android_identity(target, report, backup_root):
+    old, new, plan = _android_identity_plan(target)
+    for p, data in plan.items():
+        if p.read_bytes() != data:
+            rel = p.relative_to(target).as_posix()
+            copy_backup(target, backup_root, rel)
+            p.write_bytes(data)
+            report["changed_files"].append(rel)
+            report["changes"].append({"file": rel, "line": 1, "status": "alterado", "action": "identidade Android/Linux", "message": ANDROID_NEW_ID})
+    if old.is_dir():
+        # Save every source before moving; never overwrite another package.
+        for p in old.rglob("*"):
+            if p.is_file():
+                copy_backup(target, backup_root, p.relative_to(target).as_posix())
+        new.parent.mkdir(parents=True, exist_ok=True)
+        old.rename(new)
+        for p in new.rglob("*"):
+            if p.is_file():
+                report["changed_files"].append(p.relative_to(target).as_posix())
+        if not any(old.parent.iterdir()):
+            old.parent.rmdir()
+    _android_identity_plan(target)
 
 
 def main() -> int:
@@ -4115,20 +4277,44 @@ def main() -> int:
     args.key = safe_cli_value("--key", args.key)
     args.maintainer_email = safe_cli_value("--maintainer-email", args.maintainer_email)
     args.homepage = safe_cli_value("--homepage", args.homepage)
-    args.display_name = safe_cli_value("--display-name", args.display_name)
-    args.slug = safe_cli_value("--slug", args.slug)
-    args.company = safe_cli_value("--company", args.company)
-    configure_brand_globals(args)
 
     target = Path(args.target).expanduser().resolve()
     if not target.exists():
         die(f"--target não existe: {target}")
     if not target.is_dir():
         die(f"--target não é uma pasta: {target}")
+    _v35_preflight(target)
+    try:
+        _android_identity_plan(target)
+    except (ValueError, OSError) as exc:
+        die(str(exc))
+    if args.profile != "full" or args.scan_all:
+        die("V35 exige --profile full e não permite --scan-all, para preservar os contratos da versão 1.5.4")
     if args.apply and not args.yes:
         resp = input(f"Aplicar alterações em '{target}'? Digite 'SIM' para confirmar: ").strip()
         if resp != "SIM":
             die("aplicação cancelada pelo usuário", code=1)
+
+    if args.dry_run and not getattr(args, '_v35_projected', False):
+        with tempfile.TemporaryDirectory(prefix='foxxdesk-dry-run-') as tmp:
+            staged = Path(tmp) / 'project'
+            shutil.copytree(target, staged, ignore=shutil.ignore_patterns('.git', '.rebrand_backup', 'target', 'build', 'node_modules', '.dart_tool', '__pycache__', 'rebrand_v*.log', 'rebrand_report.md'))
+            cmd = [sys.executable, str(Path(__file__).resolve()), '--target', str(staged), '--apply', '--yes', '--skip-hbb-common-download', '--profile', args.profile, '--max-size', str(args.max_size), '--quiet']
+            for opt in ('server','relay','key','maintainer_email','homepage','icon_source','icon_ios_background'):
+                value = getattr(args,opt,None)
+                if value is not None:
+                    cmd += ['--'+opt.replace('_','-'),value]
+            for opt in ('scan_all','remove_old_renamed','apply_icon_assets','icon_update_ios_contents'):
+                if getattr(args,opt,False): cmd.append('--'+opt.replace('_','-'))
+            result = subprocess.run(cmd, capture_output=True, text=True)
+            projected = staged / 'rebrand_report.md'
+            if projected.is_file():
+                report_text = projected.read_text(encoding='utf-8').replace(str(staged),str(target)).replace('Modo: `apply`','Modo: `dry-run (simulação em cópia temporária)`')
+                (target/'rebrand_report.md').write_text(report_text,encoding='utf-8')
+            print('Simulação concluída; consulte rebrand_report.md (cópia temporária descartada).')
+            if result.stderr: print(result.stderr,file=sys.stderr,end='')
+            print('Dry-run: projeto original não alterado; apenas relatório salvo.')
+            return result.returncode
 
     report: Dict[str, Any] = {
         "analyzed_files": [], "missing_files": [], "changed_files": [], "already_applied_files": [],
@@ -4139,16 +4325,31 @@ def main() -> int:
 
     backup_root: Optional[Path] = None
     if args.apply:
-        stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = _dt.datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         backup_root = target / ".rebrand_backup" / stamp
         backup_root.mkdir(parents=True, exist_ok=False)
         report["backup_dir"] = str(backup_root)
 
     if not args.skip_hbb_common_download:
         logging.info("Etapa: garantir libs/hbb_common antes do rebrand")
-        ensure_hbb_common_before_branding(target, args, report)
+        _v35_prepare_submodule(target, args, report)
     else:
         logging.info("Etapa: hbb_common pulado por --skip-hbb-common-download")
+
+    cfg = target / "libs/hbb_common/src/config.rs"
+    if not cfg.is_file() and not args.skip_hbb_common_download:
+        report["pending"].append({"file": "libs/hbb_common", "message": "Aplicação interrompida antes de modificar fontes: submódulo obrigatório ausente."})
+        (target / "rebrand_report.md").write_text(build_report(report, args, target), encoding="utf-8")
+        print("ERRO: hbb_common ausente. Nenhuma alteração de rebrand aplicada.", file=sys.stderr)
+        return 1
+    if cfg.is_file():
+        try:
+            _v35_config(cfg.read_text(encoding="utf-8"), args)
+        except (ValueError, OSError) as exc:
+            report["pending"].append({"file": "libs/hbb_common/src/config.rs", "message": str(exc)})
+            (target / "rebrand_report.md").write_text(build_report(report, args, target), encoding="utf-8")
+            print(f"ERRO: {exc}. Nenhuma alteração de rebrand aplicada.", file=sys.stderr)
+            return 1
 
     logging.info("Etapa: criar/atualizar helpers e workflow FoxxDesk")
     ensure_v25_generated_files(target, args, report, backup_root)
@@ -4161,27 +4362,20 @@ def main() -> int:
         candidates = sorted(set(iter_scan_files(target, args.max_size)))
     elif args.profile == "full":
         candidates = sorted(set(ALLOWED_FILES) | set(FILE_RENAMES.values()) | set(FILE_RENAMES.keys()))
-    elif args.profile == "runtime":
-        candidates = sorted(set(RUNTIME_FILES) | set(FILE_RENAMES.values()))
     else:
         # Em safe mode, não mexe nos arquivos antigos se o destino novo já existe.
         # O apply_file_renames já copia o antigo para o novo quando necessário.
         candidates = sorted(set(SAFE_CORE_FILES) | set(FILE_RENAMES.values()))
 
-    # V40: idiomas são descobertos dinamicamente. Novas versões do upstream podem
-    # adicionar arquivos em src/lang sem atualizar nossa allowlist estática; em
-    # runtime/full eles também precisam receber apenas o brand nos valores públicos.
-    if args.profile in {"runtime", "full"}:
-        lang_dir = target / "src/lang"
-        if lang_dir.is_dir():
-            candidates = sorted(set(candidates) | {
-                p.relative_to(target).as_posix() for p in lang_dir.glob("*.rs") if p.is_file()
-            })
-
     logging.info("Etapa: processar %d arquivo(s) candidato(s)", len(candidates))
     for rel in candidates:
         logging.debug("Processando arquivo: %s", rel)
+        if rel.startswith(ANDROID_OLD_DIR + "/") and not (target / rel).exists():
+            rel = rel.replace(ANDROID_OLD_DIR, ANDROID_NEW_DIR, 1)
         process_one_file(target, rel, args, report, backup_root)
+
+    logging.info("Etapa: migrar identidade Android e Linux para com.foxxdesk")
+    _apply_android_identity(target, report, backup_root)
 
     logging.info("Etapa: reforçar helper bridge e permissões executáveis")
     ensure_generated_bridge_compat_helper(target, args, report, backup_root)
@@ -4202,16 +4396,11 @@ def main() -> int:
 
     logging.info("Etapa: validação final de segurança/build")
     validate_build_safety(target, report)
-    if getattr(args, "preserve_hbb_common", False):
-        # V6 keeps hbb_common exactly upstream. Legacy V23 validation refers to an
-        # old FoxxDesk patch inside the submodule and must not reject pristine upstream.
-        report["pending"] = [
-            item for item in report["pending"]
-            if not (
-                item.get("file") == "libs/hbb_common/src/config.rs"
-                and str(item.get("message", "")).startswith("V23:")
-            )
-        ]
+    sub = target / "libs/hbb_common"
+    if (sub / ".git").exists():
+        status = subprocess.run(["git", "-C", str(sub), "status", "--porcelain"], capture_output=True, text=True)
+        if status.returncode or status.stdout.strip():
+            report["pending"].append({"file": "libs/hbb_common", "message": "Submódulo com alterações locais: publique o commit em seu fork, configure a URL e atualize o gitlink antes do CI; alternativamente versione a revisão correta como código do projeto."})
 
     report_md = build_report(report, args, target)
     report_path = target / "rebrand_report.md"
@@ -4229,7 +4418,7 @@ def main() -> int:
         print("AVISO: você usou --profile safe; ele altera só o núcleo crítico. Para todos os arquivos, rode sem --profile ou use --profile full.")
     if args.dry_run:
         print("Dry-run concluído: nenhum arquivo do projeto foi salvo, exceto o relatório.")
-    return 0 if pending == 0 else 1
+    return 0 if pending == 0 and missing == 0 else 1
 
 
 if __name__ == "__main__":

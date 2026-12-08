@@ -15,15 +15,29 @@ encoding = 'utf-8'
 # output: {path: (compressed_data, file_md5)}
 
 
-def generate_md5_table(folder: str, level) -> dict:
+def normalize(path: str) -> str:
+    path = path.replace('\\', '/')
+    while path.startswith('./'):
+        path = path[2:]
+    return path.lower()
+
+
+def generate_md5_table(folder: str, level, exclude: str = None) -> dict:
     res: dict = dict()
-    curdir = os.curdir
+    skip = normalize(exclude) if exclude else None
+    excluded = False
+    # os.curdir is the literal ".", so restoring it left us inside `folder`.
+    curdir = os.getcwd()
     os.chdir(folder)
     for root, _, files in os.walk('.'):
         # remove ./
         for f in files:
             md5_generator = md5()
             full_path = os.path.join(root, f)
+            if skip and normalize(full_path) == skip:
+                print(f"Excluding {full_path}...")
+                excluded = True
+                continue
             print(f"Processing {full_path}...")
             f = open(full_path, "rb")
             content = f.read()
@@ -33,13 +47,18 @@ def generate_md5_table(folder: str, level) -> dict:
             md5_code = md5_generator.hexdigest().encode(encoding=encoding)
             res[full_path] = (content_compressed, md5_code)
     os.chdir(curdir)
+    if skip and not excluded:
+        raise ValueError(f"excluded file was not found in {folder}: {exclude}")
     return res
 
 
 def write_package_metadata(md5_table: dict, output_folder: str, exe: str):
-    output_path = os.path.join(output_folder, "data.bin")
+    write_blob(md5_table, os.path.join(output_folder, "data.bin"), exe)
+
+
+def write_blob(md5_table: dict, output_path: str, exe: str):
     with open(output_path, "wb") as f:
-        f.write("rustdesk".encode(encoding=encoding))
+        f.write("foxxdesk".encode(encoding=encoding))
         for path in md5_table.keys():
             (compressed_data, md5_code) = md5_table[path]
             data_length = len(compressed_data)
@@ -54,7 +73,7 @@ def write_package_metadata(md5_table: dict, output_folder: str, exe: str):
             # md5 code
             f.write(md5_code)
         # end
-        f.write("rustdesk".encode(encoding=encoding))
+        f.write("foxxdesk".encode(encoding=encoding))
         # executable
         f.write(exe.encode(encoding='utf-8'))
     print(f"Metadata has been written to {output_path}")
@@ -76,8 +95,8 @@ def build_portable(output_folder: str, target: str):
     finally:
         os.chdir(current_dir)
 
-# Linux: python3 generate.py -f ../rustdesk-portable-packer/test -o . -e ./test/main.py
-# Windows: python3 .\generate.py -f ..\rustdesk\flutter\build\windows\runner\Debug\ -o . -e ..\rustdesk\flutter\build\windows\runner\Debug\rustdesk.exe
+# Linux: python3 generate.py -f ../foxxdesk-portable-packer/test -o . -e ./test/main.py
+# Windows: python3 .\generate.py -f ..\foxxdesk\flutter\build\windows\runner\Debug\ -o . -e ..\foxxdesk\flutter\build\windows\runner\Debug\foxxdesk.exe
 
 
 if __name__ == '__main__':
@@ -87,79 +106,50 @@ if __name__ == '__main__':
     parser.add_option("-o", "--output", dest="output_folder",
                       help="the root of portable packer project, default is './'")
     parser.add_option("-e", "--executable", dest="executable",
-                      help="specify startup file in --folder, default is rustdesk.exe")
+                      help="specify startup file in --folder, default is foxxdesk.exe")
     parser.add_option("-t", "--target", dest="target",
                       help="the target used by cargo")
     parser.add_option("-l", "--level", dest="level", type="int",
                       help="compression level, default is 11, highest", default=11)
+    parser.add_option("--package", dest="package",
+                      help="write the per-customer blob to this path instead of "
+                           "data.bin, and skip the cargo build. Injected into the "
+                           "template's RDPKG resource so customizing needs no rebuild")
+    parser.add_option("--exclude-exe", dest="exclude_exe", action="store_true",
+                      default=False,
+                      help="omit the executable from the blob, for a template whose "
+                           "executable ships in the package instead")
     (options, args) = parser.parse_args()
-    folder = options.folder or './rustdesk'
+    folder = options.folder or './foxxdesk'
     output_folder = os.path.abspath(options.output_folder or './')
 
     if not options.executable:
-        options.executable = 'rustdesk.exe'
+        options.executable = 'foxxdesk.exe'
     if not options.executable.startswith(folder):
         options.executable = folder + '/' + options.executable
-    folder_abs = os.path.abspath(folder)
-    requested_exe_abs = os.path.abspath(options.executable)
-
-    # FoxxDesk portable packer path guard v17.
-    # GitHub Actions on Windows may mix /d/a/... and D:\a\... paths, and
-    # older workflow lines may still pass ../../rustdesk/rustdesk.exe while
-    # -f already points to ../../foxxdesk/. Only package an executable that is
-    # actually inside the source folder.
-    def _is_inside_source(path: str) -> bool:
-        try:
-            folder_norm = os.path.normcase(os.path.normpath(folder_abs))
-            path_norm = os.path.normcase(os.path.normpath(path))
-            return os.path.commonpath([folder_norm, path_norm]) == folder_norm
-        except ValueError:
-            return False
-
-    fallback_names = []
-    requested_name = os.path.basename(requested_exe_abs)
-    if requested_name:
-        fallback_names.append(requested_name)
-    fallback_names += ["foxxdesk.exe", "FoxxDesk.exe", "rustdesk.exe", "RustDesk.exe"]
-
-    exe_abs = None
-    if _is_inside_source(requested_exe_abs) and os.path.isfile(requested_exe_abs):
-        exe_abs = requested_exe_abs
-    else:
-        seen_names = set()
-        for name in fallback_names:
-            if not name or name in seen_names:
-                continue
-            seen_names.add(name)
-            candidate = os.path.join(folder_abs, name)
-            if os.path.isfile(candidate):
-                if os.path.abspath(candidate) != requested_exe_abs:
-                    print(f"Executable requested as {requested_exe_abs}; using source executable {candidate}")
-                exe_abs = candidate
-                break
-
-    if exe_abs is None:
-        if not _is_inside_source(requested_exe_abs):
-            print("The executable must locate in source folder")
-            print(f"  source folder: {folder_abs}")
-            print(f"  executable:    {requested_exe_abs}")
-            print("  tried inside source folder:")
-            for name in dict.fromkeys(fallback_names):
-                print(f"  - {os.path.join(folder_abs, name)}")
-        else:
-            print(f"Executable not found: {requested_exe_abs}")
-        if os.path.isdir(folder_abs):
-            print("Source folder contents:")
-            for item in sorted(os.listdir(folder_abs)):
-                print(f"  - {item}")
-        else:
-            print(f"Source folder does not exist: {folder_abs}")
+    # Note: the simple check `options.executable.startswith(folder)` is incorrect.
+    # `python generate.py -f foxxdesk -e foxxdesk.exe` or `python generate.py -f foxxdesk`
+    # will result the print "Executable path: ..exe".
+    # So we need to check if the executable is in the folder, and if so, concat again.
+    if os.path.exists(os.path.join(folder, options.executable)):
+        options.executable = os.path.join(folder, options.executable)
+    folder_path = os.path.abspath(folder)
+    exe: str = os.path.abspath(options.executable)
+    try:
+        in_source_folder = os.path.commonpath([folder_path, exe]) == folder_path
+    except ValueError:
+        in_source_folder = False
+    if not in_source_folder:
+        print("The executable must locate in source folder")
         exit(-1)
-
-    exe = './' + os.path.relpath(exe_abs, folder_abs).replace(os.sep, '/')
+    exe = '.' + exe[len(folder_path):]
     print("Executable path: " + exe)
     print("Compression level: " + str(options.level))
-    md5_table = generate_md5_table(folder, options.level)
-    write_package_metadata(md5_table, output_folder, exe)
-    write_app_metadata(output_folder)
-    build_portable(output_folder, options.target)
+    md5_table = generate_md5_table(
+        folder, options.level, exe if options.exclude_exe else None)
+    if options.package:
+        write_blob(md5_table, os.path.abspath(options.package), exe)
+    else:
+        write_package_metadata(md5_table, output_folder, exe)
+        write_app_metadata(output_folder)
+        build_portable(output_folder, options.target)

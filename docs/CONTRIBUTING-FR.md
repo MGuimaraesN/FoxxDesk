@@ -1,12 +1,12 @@
 
-# Contribuer à RustDesk
+# Contribuer à FoxxDesk
 
-RustDesk accueille les contributions de tous. Voici les directives si vous
+FoxxDesk accueille les contributions de tous. Voici les directives si vous
 envisagez de nous aider :
 
 ## Contributions
 
-Les contributions à RustDesk ou à ses dépendances doivent être soumises sous
+Les contributions à FoxxDesk ou à ses dépendances doivent être soumises sous
 forme de pull requests GitHub. Chaque pull request sera examinée par un
 contributeur principal (une personne ayant la permission d'intégrer des
 correctifs) et sera soit intégrée dans la branche principale, soit accompagnée
@@ -30,7 +30,7 @@ issue.
   doit compiler et passer les tests).
 
 - Les commits doivent être accompagnés d'une signature Developer Certificate of
-  Origin (http://developercertificate.org), indiquant que vous (et votre
+  Origin (https://developercertificate.org), indiquant que vous (et votre
   employeur le cas échéant) acceptez d'être liés par les termes de la
   [licence du projet](../LICENCE). Dans git, il s'agit de l'option `-s` de
   `git commit`.
@@ -51,5 +51,5 @@ https://github.com/rustdesk/rustdesk/blob/master/docs/CODE_OF_CONDUCT.md
 
 ## Communication
 
-Les contributeurs de RustDesk se retrouvent fréquemment sur
+Les contributeurs de FoxxDesk se retrouvent fréquemment sur
 [Discord](https://discord.gg/nDceKgxnkV).

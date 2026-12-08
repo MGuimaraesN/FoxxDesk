@@ -1,11 +1,11 @@
-# Contributing to RustDesk
+# Contributing to FoxxDesk
 
-RustDesk welcomes contribution from everyone. Here are the guidelines if you are
+FoxxDesk welcomes contributions from everyone. Here are the guidelines if you are
 thinking of helping us:
 
 ## Contributions
 
-Contributions to RustDesk or its dependencies should be made in the form of GitHub
+Contributions to FoxxDesk or its dependencies should be made in the form of GitHub
 pull requests. Each pull request will be reviewed by a core contributor
 (someone with permission to land patches) and either landed in the main tree or
 given feedback for changes that would be required. All contributions should
@@ -25,7 +25,7 @@ efforts from contributors on the same issue.
   correct independently (i.e., each commit should compile and pass tests).
 
 - Commits should be accompanied by a Developer Certificate of Origin
-  (http://developercertificate.org) sign-off, which indicates that you (and
+  (https://developercertificate.org) sign-off, which indicates that you (and
   your employer if applicable) agree to be bound by the terms of the
   [project license](../LICENCE). In git, this is the `-s` option to `git commit`
 
