@@ -34,16 +34,13 @@ import tomllib
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-SCRIPT_VERSION = "v36-rustdesk-1.5.4-2026-12-09"
+SCRIPT_VERSION = "v36.2-rustdesk-1.5.4-2026-12-09"
 APP_DISPLAY_NAME = "FoxxDesk"
 APP_SLUG = "foxxdesk"
 APP_SLUG_UPPER = "FOXXDESK"
 DEFAULT_SERVER = "foxxdesk.mguimaraesn.dev"
 DEFAULT_KEY = "6WbpsDtYMwUca74qNvNaBfV4pUIGzyXnX1Q8V8fZ8YA="
 DEFAULT_MAINTAINER_EMAIL = "mateus@mguimaraesn.dev"
-DEFAULT_HOMEPAGE = "https://mgnsystems.xyz"
-DEFAULT_BRAND_LINK = DEFAULT_HOMEPAGE
-DEFAULT_PRIVACY_URL = DEFAULT_HOMEPAGE
 COPYRIGHT_OWNER = "MGN Systems"
 COPYRIGHT_YEAR = str(_dt.datetime.now().year)
 COPYRIGHT_TEXT = f"Copyright © {COPYRIGHT_YEAR} {COPYRIGHT_OWNER}. All rights reserved."
@@ -738,7 +735,7 @@ def patch_build_py(rel: str, text: str, args: argparse.Namespace) -> str:
             after = text[pos:]
             if "APP_SLUG" not in before:
                 text = before + insert + after
-    homepage = normalize_homepage(args.homepage or DEFAULT_HOMEPAGE or args.server)
+    homepage = normalize_homepage(args.homepage or args.server)
     if homepage:
         text = re.sub(r'(?m)^Homepage:\s*https?://rustdesk\.com\s*$', f'Homepage: {homepage}', text)
         text = re.sub(r'(?m)^Homepage:\s*https?://foxxdesk[^\s]*\s*$', f'Homepage: {homepage}', text)
@@ -1427,57 +1424,31 @@ rm hbb_common.zip"""
 
 
 def patch_copyright_v25(rel: str, text: str) -> str:
-    """Troca Purslane/Purslane Tech por MGN Systems nos metadados visíveis."""
+    """Troca Purslane Ltd/2025 para MGN Systems/ano atual nos metadados visíveis."""
     if rel in {"Cargo.toml", "libs/portable/Cargo.toml"}:
         if "[package.metadata.winres]" in text:
             if re.search(r'(?m)^LegalCopyright\s*=', text):
                 text = re.sub(r'(?m)^LegalCopyright\s*=\s*".*?"\s*$', f'LegalCopyright = "{COPYRIGHT_TEXT}"', text)
             else:
                 text = text.replace("[package.metadata.winres]", f"[package.metadata.winres]\nLegalCopyright = \"{COPYRIGHT_TEXT}\"", 1)
-        text = re.sub(r'Copyright © \d{4} Purslane(?: Tech Pte\.)? Ltd\. All rights reserved\.', COPYRIGHT_TEXT, text)
-        text = re.sub(r'Purslane(?: Tech Pte\.)? Ltd\.?', COPYRIGHT_OWNER, text)
+        text = text.replace("Copyright © 2025 Purslane Ltd. All rights reserved.", COPYRIGHT_TEXT)
+        text = text.replace("Purslane Ltd", COPYRIGHT_OWNER)
 
     if rel == "flutter/macos/Runner/Configs/AppInfo.xcconfig":
         if "PRODUCT_COPYRIGHT" in text:
             text = re.sub(r'(?m)^PRODUCT_COPYRIGHT\s*=\s*.*$', f'PRODUCT_COPYRIGHT = {COPYRIGHT_TEXT}', text)
-        text = re.sub(r'Copyright © \d{4} Purslane(?: Tech Pte\.)? Ltd\. All rights reserved\.', COPYRIGHT_TEXT, text)
-        text = re.sub(r'Purslane(?: Tech Pte\.)? Ltd\.?', COPYRIGHT_OWNER, text)
+        text = text.replace("Copyright © 2025 Purslane Ltd. All rights reserved.", COPYRIGHT_TEXT)
+        text = text.replace("Purslane Ltd", COPYRIGHT_OWNER)
 
     if rel == "flutter/windows/runner/Runner.rc":
         text = re.sub(r'VALUE\s+"CompanyName",\s*"[^"]*"\s+"\\0"', lambda _m: f'VALUE "CompanyName", "{COPYRIGHT_OWNER}" "\\0"', text)
         text = re.sub(r'VALUE\s+"LegalCopyright",\s*"[^"]*"\s+"\\0"', lambda _m: f'VALUE "LegalCopyright", "{COPYRIGHT_TEXT}" "\\0"', text)
-        text = re.sub(r'Purslane(?: Tech Pte\.)? Ltd\.?', COPYRIGHT_OWNER, text)
+        text = text.replace("Purslane Ltd", COPYRIGHT_OWNER)
 
-    if rel in {"src/ui/index.tis", "flutter/lib/desktop/pages/desktop_setting_page.dart"}:
-        text = re.sub(r'Copyright\s*&copy;\s*\d{4}\s+Purslane(?: Tech Pte\.)? Ltd\.?', COPYRIGHT_HTML, text)
-        text = re.sub(r'Copyright © \\${DateTime\.now\(\)\.toString\(\)\.substring\(0, 4\)} Purslane(?: Tech Pte\.)? Ltd\.', f'Copyright © \\${{DateTime.now().toString().substring(0, 4)}} {COPYRIGHT_OWNER}.', text)
-        text = re.sub(r'Copyright © \d{4} Purslane(?: Tech Pte\.)? Ltd\.', lambda m: COPYRIGHT_TEXT.replace(' All rights reserved.', ''), text)
-        text = re.sub(r'Purslane(?: Tech Pte\.)? Ltd\.?', COPYRIGHT_OWNER, text)
-
-    return text
-
-
-def patch_brand_links(rel: str, text: str, args: argparse.Namespace) -> str:
-    homepage = normalize_homepage(args.homepage or DEFAULT_HOMEPAGE) or DEFAULT_HOMEPAGE
-    privacy = args.homepage or DEFAULT_PRIVACY_URL
-    privacy = normalize_homepage(privacy) or homepage
-
-    if rel in {
-        "flutter/lib/desktop/pages/desktop_setting_page.dart",
-        "flutter/lib/mobile/pages/settings_page.dart",
-        "flutter/lib/common.dart",
-        "flutter/lib/desktop/pages/install_page.dart",
-        "src/ui/index.tis",
-    }:
-        text = text.replace("https://rustdesk.com/privacy.html", privacy)
-        text = text.replace("https://rustdesk.com/", homepage if homepage.endswith('/') else homepage + '/')
-        text = text.replace("https://rustdesk.com", homepage)
-        text = text.replace("rustdesk.com", homepage.replace("https://", "").replace("http://", "").rstrip('/'))
-
-    # Ajustes finos do rodapé/link 'Powered by'.
-    if rel in {"flutter/lib/common.dart", "src/lang/en.rs", "src/lang/pt_BR.rs", "src/lang/ptbr.rs"}:
-        text = text.replace('Powered by RustDesk', 'Powered by FoxxDesk')
-        text = text.replace('Desenvolvido por RustDesk', 'Desenvolvido por FoxxDesk')
+    if rel == "src/ui/index.tis":
+        text = re.sub(r'Copyright\s*&copy;\s*\d{4}\s+Purslane Ltd\.?', COPYRIGHT_HTML, text)
+        text = text.replace("Copyright &copy; 2025 Purslane Ltd.", COPYRIGHT_HTML)
+        text = text.replace("Purslane Ltd", COPYRIGHT_OWNER)
 
     return text
 
@@ -1485,7 +1456,6 @@ def patch_brand_links(rel: str, text: str, args: argparse.Namespace) -> str:
 def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
     text = normalize_lf(text)
     text = patch_copyright_v25(rel, text)
-    text = patch_brand_links(rel, text, args)
     text = patch_cargo_lock(rel, text)
     text = patch_cargo_toml(rel, text)
     text = patch_build_py(rel, text, args)
@@ -1803,7 +1773,7 @@ def build_report(report: Dict[str, Any], args: argparse.Namespace, target: Path)
         f"- relay: `{redact_value(args.relay or (args.server or DEFAULT_SERVER))}`",
         f"- key: `{redact_value(args.key or DEFAULT_KEY, 'key')}`",
         f"- maintainer-email: `{redact_value(args.maintainer_email)}`",
-        f"- homepage: `{redact_value(normalize_homepage(args.homepage or DEFAULT_HOMEPAGE or args.server or DEFAULT_SERVER))}`",
+        f"- homepage: `{redact_value(normalize_homepage(args.homepage or args.server or DEFAULT_SERVER))}`",
         "",
         "## Resumo",
         "",
@@ -2144,7 +2114,6 @@ def patch_printer_driver_details_v21(rel: str, text: str, args: argparse.Namespa
 def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:  # type: ignore[override]
     text = normalize_lf(text)
     text = patch_copyright_v25(rel, text)
-    text = patch_brand_links(rel, text, args)
     text = patch_cargo_lock(rel, text)
     text = patch_cargo_toml(rel, text)
     text = patch_build_py(rel, text, args)
@@ -2585,7 +2554,6 @@ def validate_build_safety(target: Path, report: Dict[str, Any]) -> None:  # type
 def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:  # type: ignore[override]
     text = normalize_lf(text)
     text = patch_copyright_v25(rel, text)
-    text = patch_brand_links(rel, text, args)
     text = patch_cargo_lock(rel, text)
     text = patch_cargo_toml(rel, text)
     text = patch_build_py(rel, text, args)
@@ -4022,7 +3990,7 @@ def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
     text = normalize_lf(text)
     # These are upstream public-update/protocol contracts and translation tables;
     # FoxxDesk is a custom client, not the official RustDesk update publisher.
-    if rel.startswith(('src/updater/', 'src/update_metadata/','res/update/')) or rel in {
+    if rel.startswith(('src/lang/', 'src/updater/', 'src/update_metadata/','res/update/')) or rel in {
         'src/lang.rs','src/updater.rs','src/update_metadata.rs','src/update_metadata_tests.rs','src/manual_update.rs',
         'libs/remote_printer/src/setup/driver.rs','res/job.py',
     }:
@@ -4035,7 +4003,6 @@ def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
         text = patch_codegen_submodule_guard(rel, text)
         return patch_bridge_workflow_compat(rel, text)
     # Retain the existing brand mechanics without replaying outdated source fixes.
-    text = patch_copyright_v25(rel, text)
     text = patch_cargo_toml(rel, text)
     if rel == "Cargo.toml":
         text = text.replace('authors = ["FoxxDesk / MGN"]', 'authors = ["rustdesk <info@rustdesk.com>", "FoxxDesk / MGN"]')
@@ -4043,7 +4010,6 @@ def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
     text = patch_build_py(rel, text, args)
     text = patch_build_py_bridge_compat(rel, text)
     text = patch_package_scripts(rel, text, args)
-    text = patch_brand_links(rel, text, args)
     if args.profile == 'full' or rel in SAFE_CORE_FILES:
         if rel.startswith(('src/','flutter/lib/')):
             text, tokens = _v35_preserve_translation_keys(text)
@@ -4094,7 +4060,7 @@ def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
         text = text.replace('/Contents/MacOS/RustDesk','/Contents/MacOS/FoxxDesk')
     if rel == 'build.py':
         text = text.replace('tmpdeb/usr/share/foxxdesk/rustdesk','tmpdeb/usr/share/foxxdesk/foxxdesk')
-        homepage = normalize_homepage(args.homepage or DEFAULT_HOMEPAGE or args.server or DEFAULT_SERVER)
+        homepage = normalize_homepage(args.homepage or args.server or DEFAULT_SERVER)
         if homepage:
             text = re.sub(r'(?m)^Homepage: [^\n]+$', lambda m: f'Homepage: {homepage}', text)
         if args.maintainer_email:

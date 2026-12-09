@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FoxxDesk V35.2.2 unified installer (rebrand + Smart CI Hotfix)."""
+"""FoxxDesk V36.2 unified installer (rebrand + Smart CI Hotfix)."""
 from __future__ import annotations
 import argparse
 import re
@@ -23,7 +23,7 @@ def only_gitlink_pending(report: str) -> bool:
 
 def run(root: Path, script: str, *args: str) -> int:
     print(f'\n>>> {script}', flush=True)
-    return subprocess.run([sys.executable, str(root / 'scripts' / script), *args], cwd=root).returncode
+    return subprocess.run([sys.executable, '-B', str(root / 'scripts' / script), *args], cwd=root).returncode
 
 
 def install(root: Path, args: argparse.Namespace) -> int:
@@ -35,6 +35,8 @@ def install(root: Path, args: argparse.Namespace) -> int:
             value = getattr(args, key)
             if value is not None:
                 opts.extend(['--' + key.replace('_', '-'), value])
+        if args.homepage is None:
+            opts.extend(['--homepage','https://mgnsystems.xyz'])
         if args.dry_run:
             opts.append('--skip-hbb-common-download')
         # Remove a stale report from consideration without deleting the user's report.
@@ -52,12 +54,14 @@ def install(root: Path, args: argparse.Namespace) -> int:
     if result:
         print('Smart CI falhou. Consulte o erro acima e os backups; não publique.', file=sys.stderr)
         return 1
+    if run(root, 'foxxdesk_v36_2.py', '--target', str(root), '--apply'):
+        return 1
     print('Antes de publicar: git add -A -- flutter/android/app/src/main/kotlin .gitignore', flush=True)
     print('Valide: python3 scripts/foxxdesk_android_check.py --target . --require-tracked', flush=True)
     if pending:
-        print('V35.2.2 aplicada. PENDÊNCIA MANUAL: publicar hbb_common e atualizar gitlink antes do CI.', flush=True)
+        print('V36.2 aplicada. PENDÊNCIA MANUAL: publicar hbb_common e atualizar gitlink antes do CI.', flush=True)
         return 2
-    print('V35.2.2 aplicada; revise o Git e o submódulo antes de publicar.', flush=True)
+    print('V36.2 aplicada; revise o Git e o submódulo antes de publicar.', flush=True)
     return 0
 
 
@@ -67,6 +71,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--apply', action='store_true')
     mode.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--update', action='store_true', help='Atualização V36.2 pontual: UI e Gradle, sem rebrand completo.')
     parser.add_argument('--ci-only', action='store_true', help='Atualizar somente Smart CI em projeto já rebrandizado.')
     parser.add_argument('--yes', action='store_true')
     for opt in ('server', 'relay', 'key', 'homepage', 'maintainer-email', 'icon-source'):
@@ -75,6 +80,16 @@ def main() -> int:
     root = Path(args.target).expanduser().resolve()
     try:
         package = tomllib.loads((root/'Cargo.toml').read_text(encoding='utf-8'))['package']
+        if args.update:
+            if any(getattr(args,k) is not None for k in ('server','relay','key','homepage','maintainer_email','icon_source')):
+                raise ValueError('--update não altera configuração de servidor nem ícones')
+            if args.ci_only or package.get('name') != 'foxxdesk':
+                raise ValueError('--update exige FoxxDesk existente e não combina com --ci-only')
+            if args.apply and not args.yes and input(f'Aplicar em {root}? Digite SIM: ').strip() != 'SIM':
+                return 1
+            if run(root, 'test_foxxdesk_v36_2.py'):
+                return 1
+            return run(root, 'foxxdesk_v36_2.py', '--target', str(root), '--apply' if args.apply else '--dry-run')
         workflow = (root/'.github/workflows/flutter-build.yml').read_text(encoding='utf-8')
         if package.get('version') != '1.5.4' or package.get('name') not in ('rustdesk', 'foxxdesk'):
             raise ValueError('Este pacote é específico para RustDesk/FoxxDesk 1.5.4.')
@@ -100,6 +115,8 @@ def main() -> int:
         result = subprocess.run([sys.executable, '-B', str(root/'scripts/test_foxxdesk_android.py')], cwd=root).returncode
         if result:
             return result
+        if run(root, 'test_foxxdesk_v36_2.py'):
+            return 1
         if args.dry_run:
             with tempfile.TemporaryDirectory(prefix='foxxdesk-unified-') as tmp:
                 staged = Path(tmp)/'project'
