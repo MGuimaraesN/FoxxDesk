@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FoxxDesk V35.2 unified installer (rebrand + Smart CI Hotfix)."""
+"""FoxxDesk V35.2.2 unified installer (rebrand + Smart CI Hotfix)."""
 from __future__ import annotations
 import argparse
 import re
@@ -52,10 +52,12 @@ def install(root: Path, args: argparse.Namespace) -> int:
     if result:
         print('Smart CI falhou. Consulte o erro acima e os backups; não publique.', file=sys.stderr)
         return 1
+    print('Antes de publicar: git add -A -- flutter/android/app/src/main/kotlin .gitignore', flush=True)
+    print('Valide: python3 scripts/foxxdesk_android_check.py --target . --require-tracked', flush=True)
     if pending:
-        print('V35.2 aplicada. PENDÊNCIA MANUAL: publicar hbb_common e atualizar gitlink antes do CI.', flush=True)
+        print('V35.2.2 aplicada. PENDÊNCIA MANUAL: publicar hbb_common e atualizar gitlink antes do CI.', flush=True)
         return 2
-    print('V35.2 aplicada; revise o Git e o submódulo antes de publicar.', flush=True)
+    print('V35.2.2 aplicada; revise o Git e o submódulo antes de publicar.', flush=True)
     return 0
 
 
@@ -84,7 +86,7 @@ def main() -> int:
             if not all((root / p).is_file() for p in ('libs/hbb_common/Cargo.toml', 'libs/hbb_common/src/config.rs')):
                 raise ValueError('Submódulo ausente. Execute git submodule update --init --recursive antes de continuar.')
             import PIL  # noqa: F401
-        for file in ('install_foxxdesk.py', 'apply_foxxdesk_rebrand.py', 'enable_foxxdesk_smart_ci.py', 'test_foxxdesk_smart_ci.py', 'foxxdesk_ci_builder.py', 'foxxdesk_ci_hotfix.py'):
+        for file in ('install_foxxdesk.py', 'apply_foxxdesk_rebrand.py', 'enable_foxxdesk_smart_ci.py', 'test_foxxdesk_smart_ci.py', 'foxxdesk_ci_builder.py', 'foxxdesk_ci_hotfix.py', 'foxxdesk_android_check.py', 'test_foxxdesk_android.py'):
             if not (root/'scripts'/file).is_file():
                 raise ValueError('Extraia o pacote completo na raiz do projeto: falta scripts/'+file)
         if args.ci_only and any(getattr(args,k) is not None for k in ('server','relay','key','homepage','maintainer_email','icon_source')):
@@ -93,6 +95,9 @@ def main() -> int:
             return 1
         # Unit tests run without writing bytecode to the original source tree.
         result = subprocess.run([sys.executable, '-B', str(root/'scripts/test_foxxdesk_smart_ci.py')], cwd=root).returncode
+        if result:
+            return result
+        result = subprocess.run([sys.executable, '-B', str(root/'scripts/test_foxxdesk_android.py')], cwd=root).returncode
         if result:
             return result
         if args.dry_run:

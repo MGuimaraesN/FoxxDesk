@@ -1625,6 +1625,10 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Verify FoxxDesk Android sources
+        shell: bash
+        run: python3 scripts/foxxdesk_android_check.py --target . --require-tracked
+
       - name: Check JNI natives are in ffi.FFI
         # Custom clients rename com.carriez.flutter_hbb; only ffi.FFI keeps its name.
         shell: bash
@@ -1668,7 +1672,7 @@ jobs:
         with:
           vcpkgDirectory: /opt/artifacts/vcpkg
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
+          doNotCache: ${{ inputs.upload-artifact }}
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
@@ -1928,6 +1932,10 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
+
+      - name: Verify FoxxDesk Android sources
+        shell: bash
+        run: python3 scripts/foxxdesk_android_check.py --target . --require-tracked
 
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2

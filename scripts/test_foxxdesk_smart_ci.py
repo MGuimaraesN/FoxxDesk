@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from foxxdesk_ci_builder import make_context, missing_manifest, context_digest
-from enable_foxxdesk_smart_ci import optimize, MARK, job_blocks, WRAPPER
+from enable_foxxdesk_smart_ci import optimize, MARK, job_blocks, WRAPPER, gate_master_cache, validate_expression_quotes, MASTER_CACHE, SMART, BAD_MASTER_REF
 from foxxdesk_ci_hotfix import fix_workflow, fix_msi_cpp, fix_opus, update_actions, NODE24
 
 
@@ -50,6 +50,29 @@ class BuilderKeys(unittest.TestCase):
         with self.assertRaises((ValueError,KeyError)): optimize('name: unknown\njobs:\n  other:\n    runs-on: ubuntu-latest\n')
     def test_marker_idempotence(self):
         self.assertEqual(optimize(MARK+'\nexample'),MARK+'\nexample')
+    def test_master_cache_expression_no_escaped_quotes(self):
+        raw = "        if: ${{ " + MASTER_CACHE + " }}\n"
+        expected = "        if: ${{ ((" + MASTER_CACHE + ") || (" + SMART + ")) }}\n"
+        self.assertEqual(gate_master_cache(raw), expected)
+        self.assertNotIn(BAD_MASTER_REF, expected)
+        self.assertEqual(validate_expression_quotes(expected), expected)
+    def test_master_cache_preserves_trailing_arch_gate(self):
+        suffix = " && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}\n"
+        raw = "        if: ${{ " + MASTER_CACHE + suffix
+        self.assertEqual(gate_master_cache(raw), "        if: ${{ ((" + MASTER_CACHE + ") || (" + SMART + "))" + suffix)
+    def test_existing_workflow_repairs_all_five_and_is_idempotent(self):
+        good = gate_master_cache("        if: ${{ " + MASTER_CACHE + " }}\n")
+        bad = good.replace("'refs/heads/master'", BAD_MASTER_REF)
+        old = MARK + "\n" + bad * 5
+        expected = MARK + "\n" + good * 5
+        self.assertEqual(optimize(old), expected)
+        self.assertEqual(optimize(expected), expected)
+    def test_invalid_expression_quotes_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, 'Invalid backslash-escaped quote'):
+            validate_expression_quotes("        if: ${{ github.ref == " + BAD_MASTER_REF + " }}\n")
+        # Shell escaping outside an Actions expression must remain untouched.
+        raw = "run: echo " + BAD_MASTER_REF + "\n"
+        self.assertEqual(validate_expression_quotes(raw), raw)
     def test_wrapper_release_guard(self):
         self.assertIn("mode!='full' or os.environ['SMART']=='true'",WRAPPER)
         self.assertIn('packages: write',WRAPPER)

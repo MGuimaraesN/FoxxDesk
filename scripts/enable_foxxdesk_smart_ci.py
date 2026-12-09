@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Apply the V35.2 CI extension after the version-specific FoxxDesk rebrand.
-No application source or git state modified. Unknown layouts fail closed.
+Applies targeted build/source fixes with backups; Git state is not modified.
 """
 import argparse
 from pathlib import Path
@@ -8,6 +8,7 @@ import re
 import shutil
 import tempfile
 from foxxdesk_ci_hotfix import fix_workflow, fix_msi_cpp, fix_opus, update_actions
+from foxxdesk_android_check import fix_ignore, android_plan
 
 MARK='# FoxxDesk Smart CI V35.2'
 QEMU='docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0'
@@ -223,8 +224,36 @@ def gate_releases(block):
     return ''.join(parts)
 
 
+# GitHub Actions expression strings escape quotes by doubling them, not with
+# backslashes. A raw re.sub replacement previously emitted literal backslashes.
+MASTER_CACHE = "!inputs.upload-artifact && github.ref == 'refs/heads/master'"
+BAD_MASTER_REF = r"\'refs/heads/master\'"
+
+
+def gate_master_cache(block):
+    pattern = r"(^        if: \$\{\{ )" + re.escape(MASTER_CACHE)
+    return re.sub(pattern, lambda m: m[1] + "((" + MASTER_CACHE + ") || (" + SMART + "))", block, flags=re.M)
+
+
+def validate_expression_quotes(s):
+    # This targeted check complements YAML validation, which cannot parse Actions expressions.
+    for m in re.finditer(r"\$\{\{.*?\}\}", s, re.S):
+        if r"\'" in m[0]:
+            line = s.count("\n", 0, m.start()) + 1
+            raise ValueError(f"Invalid backslash-escaped quote in GitHub Actions expression at line {line}")
+    return s
+
+
+def repair_existing_expressions(s):
+    # Repair only the exact malformed ref in the injected if expressions.
+    def repair(m):
+        return m[0].replace(BAD_MASTER_REF, "'refs/heads/master'")
+    s = re.sub(r"(?m)^        if: [^\n]*", repair, s)
+    return validate_expression_quotes(s)
+
+
 def optimize(s):
-    if MARK in s: return s
+    if MARK in s: return repair_existing_expressions(s)
     header, blocks=job_blocks(s)
     header=require_replace(header,'      publish-update-metadata:\n', '''      build-mode:
         type: string
@@ -256,7 +285,7 @@ def optimize(s):
         if name=='build-rustdesk-linux': block=managed_step(block,'flutter')
         # Existing ABI-keyed vcpkg caches: allow only non-publishing test mode, preserve upstream CI.
         block=block.replace('doNotCache: ${{ inputs.upload-artifact }}','doNotCache: ${{ inputs.upload-artifact && !('+SMART+') }}')
-        block=re.sub(r'(^        if: \$\{\{ )!inputs\.upload-artifact && github\.ref == \'refs/heads/master\'',r'\1((!inputs.upload-artifact && github.ref == 'refs/heads/master') || ('+SMART+'))',block,flags=re.M)
+        block=gate_master_cache(block)
         # Limit restore change to the actual cache restore step, not export/cache tokens or runtime build scripts.
         parts=re.split(r'(?=^      - (?:name:|uses:|id:|run:))',block,flags=re.M)
         for i,p in enumerate(parts):
@@ -278,15 +307,46 @@ def optimize(s):
                 path='flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak'
             block=block.rstrip()+f"\n\n      - name: Upload test package\n        if: ${{{{ inputs.upload-artifact && !inputs.publish-release }}}}\n        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\n        with:\n          name: {artifact}\n          path: {path}\n          if-no-files-found: error\n\n"
         out.append(block)
-    return header+''.join(out)
+    return validate_expression_quotes(header+''.join(out))
+
+
+def fix_android_workflow(s):
+    header, blocks = job_blocks(s)
+    found = set()
+    for index, (name, block) in enumerate(blocks):
+        if name not in ('build-rustdesk-android', 'build-rustdesk-android-universal'):
+            continue
+        found.add(name)
+        if '      - name: Verify FoxxDesk Android sources\n' not in block:
+            checkout = re.search(r'^      - name: Checkout source code\n.*?(?=^      - |\Z)', block, re.M | re.S)
+            if not checkout or 'actions/checkout@' not in checkout[0]:
+                raise ValueError('Android checkout step not found: '+name)
+            guard = ('      - name: Verify FoxxDesk Android sources\n'
+                     '        shell: bash\n'
+                     '        run: python3 scripts/foxxdesk_android_check.py --target . --require-tracked\n\n')
+            block = block[:checkout.end()] + guard + block[checkout.end():]
+        if name == 'build-rustdesk-android':
+            # Disable only lukka's bootstrap-cache path on manual artifact builds;
+            # the separate vcpkg ABI binary cache still uses its modern restore/save actions.
+            block = block.replace('doNotCache: ${{ inputs.upload-artifact && !('+SMART+') }}',
+                                  'doNotCache: ${{ inputs.upload-artifact }}')
+        blocks[index] = (name, block)
+    if found != {'build-rustdesk-android', 'build-rustdesk-android-universal'}:
+        raise ValueError('Expected both Android build jobs')
+    return header + ''.join(block for _, block in blocks)
 
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--target',default='.'); mode=ap.add_mutually_exclusive_group(); mode.add_argument('--apply',action='store_true'); mode.add_argument('--dry-run',action='store_true'); args=ap.parse_args()
     root=Path(args.target).resolve(); source=Path(__file__).resolve().parent
     wf=root/'.github/workflows/flutter-build.yml'; wrapper=root/'.github/workflows/foxxdesk-build.yml'
-    old=wf.read_text(); new=fix_workflow(optimize(old))
+    old=wf.read_text(); new=validate_expression_quotes(fix_android_workflow(fix_workflow(optimize(old))))
     changes={wf:new,wrapper:WRAPPER}
+    ignore=root/'.gitignore'
+    changes[ignore]=fix_ignore(ignore.read_text(encoding='utf-8'))
+    changes.update(android_plan(root, source/'android_recovery_1_5_4'))
+    gestures=root/'flutter/lib/mobile/widgets/gesture_help.dart'
+    changes[gestures]=gestures.read_text(encoding='utf-8').replace("static const String _family = 'gestureicons';", "static const String _family = 'GestureIcons';")
     # Only touch exact source files from the tested RustDesk 1.5.4 layout.
     cpp=root/'res/msi/CustomActions/CustomActions.cpp'
     opus=root/'res/vcpkg/opus/portfile.cmake'
@@ -296,7 +356,7 @@ def main():
         p=root/'.github/workflows'/name
         if p.is_file(): changes[p]=update_actions(p.read_text(encoding='utf-8'))
     # Copy runtime helper if running from external package, not needed when extracted into target.
-    for name in ('foxxdesk_ci_builder.py','foxxdesk_ci_hotfix.py'):
+    for name in ('foxxdesk_ci_builder.py','foxxdesk_ci_hotfix.py','foxxdesk_android_check.py'):
         helper=root/'scripts'/name; changes[helper]=(source/name).read_text()
     changes={p:s for p,s in changes.items() if not p.exists() or p.read_text()!=s}
     for p in changes: print(('UPDATE' if p.exists() else 'CREATE'),p.relative_to(root))

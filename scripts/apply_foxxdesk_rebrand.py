@@ -4017,6 +4017,10 @@ def patch_text(rel: str, text: str, args: argparse.Namespace) -> str:
             tokens = {}
         text = safe_brand_replacements(text)
         text = restore_text(text, tokens)
+    if rel == '.gitignore':
+        # Anchor the executable/build directory rule at repository root. An unanchored
+        # foxxdesk rule silently ignores flutter/android/.../com/foxxdesk as well.
+        text = re.sub(r'(?m)^foxxdesk$', '/foxxdesk', text)
     # Correct local paths that the upstream repo-name protection masks.
     for a,b in {
         '/usr/share/rustdesk/rustdesk':'/usr/share/foxxdesk/foxxdesk',
