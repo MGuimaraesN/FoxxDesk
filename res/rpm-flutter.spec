@@ -1,5 +1,5 @@
 Name:       foxxdesk
-Version:    1.5.4
+Version:    1.5.5
 Release:    0
 Summary:    FoxxDesk remote desktop and support client
 License:    AGPL-3.0-only
