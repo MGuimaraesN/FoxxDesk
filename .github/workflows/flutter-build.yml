@@ -1825,13 +1825,14 @@ jobs:
           name: librustdesk.so.${{ matrix.job.target }}
           path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
 
-      - name: Restore Gradle dependency cache (FoxxDesk V36.2)
+      - name: Restore Gradle dependencies
+        if: inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
+          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'vendor/maven-fallback/manifest.json', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
 
       - name: Build rustdesk
         shell: bash
@@ -2077,13 +2078,14 @@ jobs:
           name: librustdesk.so.i686-linux-android
           path: ./flutter/android/app/src/main/jniLibs/x86
 
-      - name: Restore Gradle dependency cache (FoxxDesk V36.2)
+      - name: Restore Gradle dependencies
+        if: inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
+          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'vendor/maven-fallback/manifest.json', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
 
       - name: Build rustdesk
         shell: bash
