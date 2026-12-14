@@ -4160,7 +4160,7 @@ def _v35_preflight(target: Path) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Aplica rebrand FoxxDesk V35 patch-only para RustDesk 1.5.4.")
+    p = argparse.ArgumentParser(description="Apply the reviewed FoxxDesk identity for the source version.")
     p.add_argument("--target", default="./", help="Pasta raiz do projeto alvo. Padrão: ./")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Mostra o que seria alterado sem salvar arquivos do projeto, exceto relatório.")
@@ -4287,6 +4287,26 @@ def main() -> int:
         die(f"--target não existe: {target}")
     if not target.is_dir():
         die(f"--target não é uma pasta: {target}")
+    # Keep the 1.5.4 path available for the historical installer. New releases
+    # apply a reviewed tree delta instead of replaying that version's regexes.
+    import tomllib
+    package = tomllib.loads((target / "Cargo.toml").read_text(encoding="utf-8"))["package"]
+    if package.get("version") != UPSTREAM_VERSION:
+        from foxxdesk_identity import apply_reviewed_version, read_profile
+        try:
+            identity, _ = read_profile()
+            if any((args.server, args.relay, args.key, args.maintainer_email)) or args.icon_source != "res/icon.png":
+                raise ValueError("Use the reviewed identity profile and configure servers in the client")
+            if args.homepage and args.homepage != identity["website"]:
+                raise ValueError("The website must match foxxdesk.toml")
+            if args.scan_all or args.remove_old_renamed or args.refresh_hbb_common or args.profile != "full":
+                raise ValueError("This version applies the reviewed Git delta only")
+            if args.apply and not args.yes:
+                if input(f"Apply reviewed FoxxDesk source in {target}? Type SIM: ").strip() != "SIM":
+                    return 1
+            return apply_reviewed_version(target, args.apply)
+        except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
+            die(str(exc), code=1)
     _v35_preflight(target)
     try:
         _android_identity_plan(target)

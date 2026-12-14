@@ -261,21 +261,38 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Install flutter
-        id: flutter
-        # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
-        # subosito only ships an x64 Windows SDK (Flutter's release manifest lists x64 only),
-        # so it installs x64 on both arches. The arm64 runner re-bootstraps Dart to arm64 in
-        # the next step.
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225  # v2.12.0; https://github.com/subosito/flutter-action/issues/277
-        with:
-          cache: false # legacy SDK action uses cache v3
-          channel: "stable"
-          flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
-          architecture: x64
+      - name: Install verified Windows Flutter SDK
+        shell: pwsh
+        env:
+          SDK_VERSION: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checksums = @{
+            '3.24.5' = 'b8a7485acd3c6fb23a76b7ac09f89e8d93d62fbff7147c6f5f8c5686d949eeac'
+            '3.44.9' = '8ef1107d226654736755bc51b969d6bd46787ff0241650f942e774fb0ca7d0ac'
+          }
+          $version = $env:SDK_VERSION
+          if (!$checksums.ContainsKey($version)) { throw "Missing Flutter SDK SHA-256 for $version" }
+          $directory = Join-Path $env:RUNNER_TEMP "foxxdesk-flutter-$version"
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $archive = Join-Path $directory 'sdk.zip'
+          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$version-stable.zip"
+          & curl.exe --fail --silent --show-error --location --retry 3 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK download failed' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $checksums[$version]) {
+            throw 'Flutter SDK SHA-256 mismatch'
+          }
+          & tar.exe -xf $archive -C $directory
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK extraction failed' }
+          Remove-Item $archive
+          $flutterRoot = Join-Path $directory 'flutter'
+          $flutterBin = Join-Path $flutterRoot 'bin'
+          if (!(Test-Path (Join-Path $flutterBin 'flutter.bat'))) { throw 'Flutter SDK entry point missing' }
+          Add-Content $env:GITHUB_ENV "FLUTTER_ROOT=$flutterRoot"
+          Add-Content $env:GITHUB_PATH $flutterBin
 
       - name: Force arm64 Dart SDK + engine
-        # The x64 SDK subosito installs bundles an x64 Dart with a matching engine-dart-sdk.stamp,
+        # The Windows SDK archive bundles x64 Dart with a matching engine-dart-sdk.stamp,
         # so update_dart_sdk.ps1 short-circuits (stamp matches -> return) and keeps x64 Dart;
         # `flutter build windows` then targets the Dart VM's arch = x64, even on this arm64 host.
         # On this native-arm64 runner (PROCESSOR_ARCHITECTURE=ARM64), deleting the stamp and
@@ -283,7 +300,7 @@ jobs:
         # https://github.com/flutter/flutter/issues/186730#issuecomment-4573214964
         if: ${{ matrix.job.arch == 'aarch64' }}
         run: |
-          $flutterRoot = "${{ steps.flutter.outputs['CACHE-PATH'] }}"
+          $flutterRoot = $env:FLUTTER_ROOT
           Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
           Write-Host "Flutter root: $flutterRoot"
           Remove-Item -Force "$flutterRoot\bin\cache\engine-dart-sdk.stamp" -ErrorAction SilentlyContinue
@@ -318,7 +335,7 @@ jobs:
           # The `main` release is re-uploaded in place: a new engine needs its hash here.
           if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          Move-Item -Force windows-x64-release/* (Join-Path $env:FLUTTER_ROOT 'bin/cache/artifacts/engine/windows-x64-release')
 
       - name: Patch flutter
         # x64 stays on Flutter 3.24.5, which needs the dropdown filter patch.
@@ -655,7 +672,7 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
           draft: ${{ inputs.draft-release }}
@@ -895,7 +912,7 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
           draft: ${{ inputs.draft-release }}
@@ -1341,7 +1358,7 @@ jobs:
             foxxdesk*-${{ matrix.job.arch }}.dmg
 
       - name: Publish DMG package
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -1569,7 +1586,7 @@ jobs:
           tar czf foxxdesk-${{ env.VERSION }}-unsigned.tar.gz *.dmg windows-x86_64 windows-aarch64 windows-x86 msi-template "${packer_template[@]}"
 
       - name: Publish unsigned app
-        if: ${{ inputs.publish-release }}
+        if: ${{ inputs.publish-release && !inputs.draft-release }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -1908,7 +1925,7 @@ jobs:
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish signed apk package
-        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -1928,7 +1945,7 @@ jobs:
             signed-apk/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
 
       - name: Publish unsigned apk package
-        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2135,7 +2152,7 @@ jobs:
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish signed apk package
-        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2155,7 +2172,7 @@ jobs:
             signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
 
       - name: Publish unsigned apk package
-        if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2606,7 +2623,7 @@ jobs:
             foxxdesk-*.rpm
 
       - name: Publish debian/rpm package
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2675,7 +2692,7 @@ jobs:
             res/foxxdesk-${{ env.VERSION }}*.zst
 
       - name: Publish archlinux package
-        if: ${{ inputs.publish-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2754,7 +2771,11 @@ jobs:
             make libssl-dev libsodium-dev qemu-user-static
           # linux-libc-dev (amd64) is named so apt upgrades the runner's copy to the riscv64
           # version when new kernel headers came out after the runner image was built.
+          # Upgrade host and target GCC runtimes in the same transaction. Their
+          # Multi-Arch: same constraints otherwise keep the runner's older host packages.
           sudo apt-get install -y --no-install-recommends linux-libc-dev \
+            gcc-14-base:amd64 gcc-14-base:riscv64 libgcc-s1:amd64 libgcc-s1:riscv64 \
+            libstdc++6:amd64 libstdc++6:riscv64 libatomic1:amd64 libatomic1:riscv64 \
             libc6-dev:riscv64 libgtk-3-dev:riscv64 libxcb-randr0-dev:riscv64 \
             libxcb-shape0-dev:riscv64 libxcb-xfixes0-dev:riscv64 libxdo-dev:riscv64 \
             libxfixes-dev:riscv64 libasound2-dev:riscv64 libpulse-dev:riscv64 libva-dev:riscv64 \
@@ -2974,7 +2995,7 @@ jobs:
             ${{ env.DEB }}
 
       - name: Publish debian package
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -3308,7 +3329,7 @@ jobs:
             foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
 
       - name: Publish debian package
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -3380,7 +3401,7 @@ jobs:
             ./appimage/foxxdesk-${{ env.VERSION }}-*.AppImage
 
       - name: Publish appimage package
-        if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ inputs.publish-release && !inputs.draft-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -3487,7 +3508,7 @@ jobs:
             flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
 
       - name: Publish flatpak package
-        if: ${{ inputs.publish-release }}
+        if: ${{ inputs.publish-release && !inputs.draft-release }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true

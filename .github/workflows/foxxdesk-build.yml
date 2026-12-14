@@ -148,8 +148,51 @@ jobs:
       collect-packages: ${{ inputs.upload_artifact }}
       draft-release: ${{ inputs.publish_release }}
 
+  audit-packages:
+    needs: [build]
+    if: inputs.publish_release
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: other
+            name: linux-windows-android
+          - runner: macos-15
+            platform: macOS
+            name: macos
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Install package inspection tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cpio flatpak libimage-exiftool-perl msitools osslsigncode ostree rpm rpm2cpio squashfs-tools zstd
+      - name: Download the platform packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: foxxdesk-package-*
+          path: packages
+      - name: Inspect package identity, version and architecture
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: python3 scripts/foxxdesk_artifact_audit.py packages --output audit --platform "$PLATFORM" --full
+      - name: Upload per-package evidence
+        if: success() || failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-audit-${{ matrix.name }}
+          path: audit
+          if-no-files-found: error
+
   complete-draft:
-    needs: [prepare-release, build]
+    needs: [prepare-release, build, audit-packages]
     if: inputs.publish_release
     runs-on: ubuntu-22.04
     permissions:
@@ -169,6 +212,45 @@ jobs:
           name: foxxdesk-sbom
           path: release-assets
 
+      - name: Download the audited packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: foxxdesk-package-*
+          path: packages
+
+      - name: Download the audit evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: foxxdesk-audit-*
+          path: audits
+
+      - name: Verify the approved package digests
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import shutil
+
+          records = [record for report in Path("audits").glob("*/artifacts.json")
+                     for record in json.loads(report.read_text())]
+          packages = [path for path in Path("packages").glob("*/*") if path.is_file()]
+          by_name = {path.name: path for path in packages}
+          if not records or len(records) != len(packages) or len(by_name) != len(packages):
+              raise SystemExit("The audit record and package set differ")
+          if {record["arquivo"] for record in records} != set(by_name):
+              raise SystemExit("Package names differ from the audited files")
+          for record in records:
+              path = by_name[record["arquivo"]]
+              with path.open("rb") as file:
+                  digest = hashlib.file_digest(file, "sha256").hexdigest()
+              if digest != record["sha256"] or record["status"] != "APROVADO":
+                  raise SystemExit(f"Package did not pass integrity verification: {path.name}")
+              shutil.copy2(path, Path("release-assets") / path.name)
+          for report in Path("audits").glob("*/artifacts.*"):
+              shutil.copy2(report, Path("release-assets") / f"{report.parent.name}{report.suffix}")
+          PY
+
       - name: Archive the source from the tagged checkout
         run: |
           source_dir="$(mktemp -d)"
@@ -187,8 +269,7 @@ jobs:
           resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
           test "$resolved_sha" = "$GITHUB_SHA"
           jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' release-assets/foxxdesk.sbom.json > /dev/null
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
-            "release-assets/$TAG-source.tar.gz" release-assets/foxxdesk.sbom.json LICENCE
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* LICENCE CHANGELOG.md
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
             | python3 scripts/foxxdesk_release_checksums.py > release-assets/SHA256SUMS
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/SHA256SUMS

@@ -51,6 +51,7 @@ jobs:
       - name: Test FoxxDesk build and packaging tools
         run: |
           python -m unittest discover -s scripts -p 'test_*.py'
+          python scripts/apply_foxxdesk_rebrand.py --target . --dry-run
           python scripts/foxxdesk_android_check.py --target . --require-tracked
           python scripts/foxxdesk_maven_fallback.py verify
 

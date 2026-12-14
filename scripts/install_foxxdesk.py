@@ -80,6 +80,18 @@ def main() -> int:
     root = Path(args.target).expanduser().resolve()
     try:
         package = tomllib.loads((root/'Cargo.toml').read_text(encoding='utf-8'))['package']
+        if package["version"] != "1.5.4":
+            if args.update or args.ci_only:
+                raise ValueError("Use the versioned rebrand from the FoxxDesk checkout")
+            source = Path(__file__).resolve().with_name("apply_foxxdesk_rebrand.py")
+            command = [sys.executable, "-B", str(source), "--target", str(root)]
+            command.append("--apply" if args.apply else "--dry-run")
+            for option in ("server", "relay", "key", "homepage", "maintainer_email", "icon_source"):
+                if getattr(args, option) is not None:
+                    command.extend(["--" + option.replace("_", "-"), getattr(args, option)])
+            if args.yes:
+                command.append("--yes")
+            return subprocess.run(command, check=False).returncode
         if args.update:
             if any(getattr(args,k) is not None for k in ('server','relay','key','homepage','maintainer_email','icon_source')):
                 raise ValueError('--update não altera configuração de servidor nem ícones')
