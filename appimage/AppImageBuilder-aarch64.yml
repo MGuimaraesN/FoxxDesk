@@ -16,7 +16,7 @@ AppDir:
   path: ./AppDir
   app_info:
     id: foxxdesk
-    name: foxxdesk
+    name: FoxxDesk
     icon: foxxdesk
     version: 1.5.5
     exec: usr/share/foxxdesk/foxxdesk

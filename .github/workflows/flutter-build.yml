@@ -3373,6 +3373,10 @@ jobs:
           ./build-apprun.sh ${{ matrix.job.arch }}
           sudo appimage-builder --skip-tests --recipe ./AppImageBuilder-${{ matrix.job.arch }}.yml
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-${{ matrix.job.arch }}
+          asset="foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage"
+          if [[ ! -f "$asset" ]]; then
+            mv "FoxxDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage" "$asset"
+          fi
 
       - name: Upload appimage-${{ matrix.job.arch }} package for audit
         if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}

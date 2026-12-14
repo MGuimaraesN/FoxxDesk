@@ -100,7 +100,8 @@ def scan(data: bytes, report: dict) -> None:
     for legacy, reason in LEGITIMATE_MARKERS.items():
         count = data.count(legacy)
         if count:
-            report["referencias_preservadas"][legacy.decode()] = {"motivo": reason, "ocorrencias": count}
+            entry = report["referencias_preservadas"].setdefault(legacy.decode(), {"motivo": reason, "ocorrencias": 0})
+            entry["ocorrencias"] += count
     for marker in BRAND_FAILURES:
         if marker.encode() in data or marker.encode("utf-16-le") in data:
             raise InspectionError(f"Unexpected bundled identity marker: {marker}")
@@ -124,6 +125,10 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
     label = re.search(r"^application-label:'([^']*)'", badging, re.M)
     if not label or label[1] != identity["name"]:
         raise InspectionError("APK default application label differs from FoxxDesk")
+    if f"launchable-activity: name='{identity['android_id']}.MainActivity'" not in badging:
+        raise InspectionError("APK launcher activity is missing")
+    if not re.search(r"^application-icon-[0-9]+:", badging, re.M):
+        raise InspectionError("APK application icon is missing")
     with zipfile.ZipFile(path) as package:
         if corrupt := package.testzip():
             raise InspectionError(f"APK CRC failed for {corrupt}")
@@ -137,6 +142,8 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
                     raise InspectionError(f"APK native library does not match {match[1]}")
                 arches.add(arch)
                 scan(binary, report)
+            elif re.fullmatch(r"lib/[^/]+/libapp\.so", member):
+                scan(package.read(member), report)
     if not arches:
         raise InspectionError("APK has no FoxxDesk native library")
     if len(arches) > 1 and arches != set(ABI_ARCH.values()):
@@ -170,6 +177,8 @@ def deb(path: Path, identity: dict, report: dict) -> tuple[str, str]:
                     binary = archive.extractfile(entry).read()
                 elif entry.name.endswith(f"/applications/{identity['slug']}.desktop"):
                     desktop = archive.extractfile(entry).read()
+                elif entry.name.endswith(("/lib/librustdesk.so", "/lib/libapp.so")):
+                    scan(archive.extractfile(entry).read(), report)
         if process.wait():
             raise InspectionError("Unable to read Debian payload")
     if f"Name={identity['name']}".encode() not in desktop:
@@ -187,7 +196,7 @@ def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         arch = pe_arch(data)
         props = json.loads(tool("exiftool", "-json", str(path)))[0]
         check_fields(props, {"ProductName": identity["name"], "CompanyName": identity["developer"]})
-        if not props.get("FileDescription") or props.get("OriginalFileName", "").lower() != identity["slug"] + ".exe":
+        if identity["name"] not in props.get("FileDescription", "") or props.get("OriginalFileName", "").lower() != identity["slug"] + ".exe":
             raise InspectionError("Unexpected executable description or original filename")
         if not version_matches(props.get("FileVersion", ""), identity["version"]):
             raise InspectionError("Unexpected executable FileVersion")
@@ -197,6 +206,10 @@ def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         rows = tool("msiinfo", "export", str(path), "Property").decode().splitlines()[3:]
         props = dict(row.split("\t", 1) for row in rows if "\t" in row)
         check_fields(props, {"ProductName": identity["name"], "Manufacturer": identity["developer"]})
+        files = tool("msiinfo", "export", str(path), "File").decode()
+        if not re.search(rf"(?i)(?:\t|\|){re.escape(identity['slug'])}\.exe\t", files):
+            raise InspectionError("MSI File table lacks the FoxxDesk executable")
+        report["msi_tables"] = tool("msiinfo", "tables", str(path)).decode().splitlines()
         summary = tool("msiinfo", "suminfo", str(path)).decode()
         template = re.search(r"^Template:\s*(\w+)", summary, re.M)
         arch = {"Intel": "x86", "x64": "x86_64", "Arm64": "aarch64"}.get(template[1], "") if template else ""
@@ -264,19 +277,21 @@ def appimage(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         if file.read(4) != b"hsqs":
             raise InspectionError("AppImage has no SquashFS payload at the expected offset")
     base = ["unsquashfs", "-offset", str(offset), "-cat", str(path)]
-    desktop = tool(*base, f"usr/share/applications/{identity['slug']}.desktop")
-    if f"Name={identity['name']}".encode() not in desktop:
-        raise InspectionError("Unexpected AppImage desktop label")
+    desktop = tool(*base, f"{identity['slug']}.desktop")
+    fields = dict(line.split("=", 1) for line in desktop.decode().splitlines() if "=" in line)
+    check_fields(fields, {"Name": identity["name"], "Icon": identity["slug"]})
     binary = tool(*base, f"usr/share/{identity['slug']}/{identity['slug']}")
     scan(binary, report)
     arch = elf_arch(binary)
     if elf_arch(header) != arch:
         raise InspectionError("AppImage launcher and embedded binary architectures disagree")
-    # SquashFS has no version field of its own. Check the release identifier
-    # embedded by the Rust build as well as the audited package name.
-    version = identity["version"]
-    if version.encode() not in binary:
-        raise InspectionError("Expected release version was not found in the AppImage executable")
+    version = fields.get("X-AppImage-Version", "")
+    library = tool(*base, f"usr/share/{identity['slug']}/lib/librustdesk.so")
+    if elf_arch(library) != arch:
+        raise InspectionError("AppImage native library and executable architectures disagree")
+    scan(library, report)
+    if not version or version.encode() not in library:
+        raise InspectionError("AppImage version is absent from its description or native library")
     return arch, version
 
 
@@ -294,8 +309,15 @@ def flatpak(path: Path, identity: dict, report: dict) -> tuple[str, str]:
             raise InspectionError("Flatpak ref and executable architecture disagree")
         scan(binary, report)
         version = identity["version"]
-        if version.encode() not in binary:
-            raise InspectionError("Expected release version was not found in the Flatpak executable")
+        if path.name.endswith("-sciter.flatpak"):
+            version_binary = binary
+        else:
+            version_binary = tool("ostree", f"--repo={repo}", "cat", refs[0], f"/files/share/{identity['slug']}/lib/librustdesk.so")
+            if elf_arch(version_binary) != arch:
+                raise InspectionError("Flatpak native library and executable architectures disagree")
+            scan(version_binary, report)
+        if version.encode() not in version_binary:
+            raise InspectionError("Expected release version was not found in the Flatpak client")
         return arch, version
 
 
@@ -328,7 +350,7 @@ def audit(path: Path, identity: dict) -> dict:
         report["assinatura"] = NA
     try:
         expected = identity["version"]
-        if not name.startswith(f"{identity['slug']}-{expected}"):
+        if not name.startswith(f"{identity['slug']}-{expected}-"):
             raise InspectionError(f"Filename does not identify FoxxDesk {expected}")
         arch, version = INSPECTORS[kind](path, identity, report)
         report.update(arquitetura=arch, versao=version)

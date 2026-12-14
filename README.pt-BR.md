@@ -37,9 +37,9 @@ Use o [guia rápido em português](docs/QUICKSTART.md#português-brasil) para in
 
 ## Captura de tela
 
-![Configurações do FoxxDesk 1.5.4 no Linux](docs/screenshots/foxxdesk-1.5.4-linux-settings.png)
+![Configurações do FoxxDesk 1.5.5 no Linux](docs/screenshots/foxxdesk-1.5.5-linux-settings.png)
 
-Tela de configurações da pré-release 1.5.4 publicada para Linux x86-64.
+Tela de configurações do build de validação 1.5.5 Flutter para Linux x86-64.
 
 ![FoxxDesk 1.5.5 · Linux x86-64 Sciter](docs/screenshots/foxxdesk-1.5.5-linux-sciter.png)
 

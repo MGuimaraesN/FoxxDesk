@@ -23,7 +23,7 @@ jobs:
         run: |
           mkdir -p site/assets
           cp res/icon.png site/assets/foxxdesk.png
-          cp docs/screenshots/foxxdesk-1.5.5-linux-sciter.png site/assets/foxxdesk-settings.png
+          cp docs/screenshots/foxxdesk-1.5.5-linux-settings.png site/assets/foxxdesk-settings.png
           touch site/.nojekyll
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

@@ -1,6 +1,6 @@
 # Website do FoxxDesk
 
-O site estático em `site/` tem páginas em inglês e pt-BR. O workflow **FoxxDesk website preview** reúne o código do site, o logotipo e a captura real da compilação Sciter 1.5.5 em um artefato chamado `foxxdesk-website`. Downloads e guias apontam para o GitHub.
+O site estático em `site/` tem páginas em inglês e pt-BR. O workflow **FoxxDesk website preview** reúne o código do site, o logotipo e a captura real do build Flutter 1.5.5 em um artefato chamado `foxxdesk-website`. Downloads e guias apontam para o GitHub.
 
 ## Prévia local
 
@@ -9,7 +9,7 @@ preview_dir="$(mktemp -d)"
 cp -R site/. "$preview_dir/"
 mkdir "$preview_dir/assets"
 cp res/icon.png "$preview_dir/assets/foxxdesk.png"
-cp docs/screenshots/foxxdesk-1.5.5-linux-sciter.png "$preview_dir/assets/foxxdesk-settings.png"
+cp docs/screenshots/foxxdesk-1.5.5-linux-settings.png "$preview_dir/assets/foxxdesk-settings.png"
 python3 -m http.server --bind 127.0.0.1 --directory "$preview_dir" 8000
 ```
 

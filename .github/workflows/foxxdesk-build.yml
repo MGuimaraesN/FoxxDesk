@@ -7,6 +7,15 @@ on:
         description: "Optional numeric ID of the prepared, untagged FoxxDesk draft"
         type: string
         default: ""
+      desktop_smoke_run:
+        description: "Build run ID for a Windows or macOS package smoke test"
+        type: string
+        default: ""
+      desktop_smoke_platform:
+        description: "Desktop package to smoke-test"
+        type: choice
+        options: [windows-flutter-x86_64, windows-flutter-aarch64, windows-sciter-x86, macos-x86_64, macos-aarch64]
+        default: windows-flutter-x86_64
       android_smoke_run:
         description: "Build run ID for an isolated x86-64 Android install and launch check"
         type: string
@@ -50,7 +59,7 @@ defaults:
 
 jobs:
   check:
-    if: inputs.android_smoke_run == ''
+    if: inputs.android_smoke_run == '' && inputs.desktop_smoke_run == ''
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -374,3 +383,97 @@ jobs:
         with:
           name: foxxdesk-android-x86_64-smoke
           path: evidence
+
+  desktop-smoke:
+    if: inputs.desktop_smoke_run != ''
+    runs-on: ${{ fromJSON('{"windows-flutter-x86_64":"windows-2022","windows-flutter-aarch64":"windows-11-arm","windows-sciter-x86":"windows-2022","macos-x86_64":"macos-15-intel","macos-aarch64":"macos-15"}')[inputs.desktop_smoke_platform] }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Download the selected package from its build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.desktop_smoke_run }}
+          PACKAGE: ${{ inputs.desktop_smoke_platform }}
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            | jq -e --arg repo "$GITHUB_REPOSITORY" \
+              '.head_repository.full_name == $repo and .path == ".github/workflows/foxxdesk-build.yml" and .event == "workflow_dispatch"'
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name "foxxdesk-package-$PACKAGE" --dir packages
+
+      - name: Check Windows app launch and MSI install
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence | Out-Null
+          $exe = @(Get-ChildItem packages -Filter *.exe)
+          if ($exe.Count -ne 1) { throw 'Expected one Windows executable' }
+          $version = $exe[0].VersionInfo
+          $version | Select-Object ProductName, CompanyName, FileDescription, ProductVersion, FileVersion |
+            Format-List | Out-File evidence/windows-metadata.txt
+          if ($version.ProductName -ne 'FoxxDesk' -or $version.CompanyName -ne 'MGN Systems') {
+            throw 'Unexpected Windows product metadata'
+          }
+          Get-AuthenticodeSignature $exe[0].FullName | Select-Object Status,StatusMessage |
+            Format-List | Out-File evidence/windows-signature.txt
+          Start-Process -FilePath $exe[0].FullName -ArgumentList '--noinstall'
+          $deadline = (Get-Date).AddSeconds(45)
+          $window = $null
+          while ((Get-Date) -lt $deadline -and !$window) {
+            $window = Get-Process foxxdesk -ErrorAction SilentlyContinue |
+              Where-Object { $_.MainWindowTitle -like '*FoxxDesk*' } | Select-Object -First 1
+            if (!$window) { Start-Sleep -Seconds 2 }
+          }
+          if (!$window) { throw 'FoxxDesk window did not appear' }
+          $window.MainWindowTitle | Out-File evidence/windows-launch.txt
+          Get-Process foxxdesk -ErrorAction SilentlyContinue | Stop-Process -Force
+          $msi = @(Get-ChildItem packages -Filter *.msi)
+          if ($msi.Count -eq 1) {
+            $path = $msi[0].FullName
+            $install = Start-Process msiexec.exe -ArgumentList "/i `"$path`" /quiet /norestart /l*v evidence/installation.log" -Wait -PassThru
+            if ($install.ExitCode -notin (0, 3010)) { throw "MSI installation failed: $($install.ExitCode)" }
+            $remove = Start-Process msiexec.exe -ArgumentList "/x `"$path`" /quiet /norestart /l*v evidence/uninstall.log" -Wait -PassThru
+            if ($remove.ExitCode -notin (0, 3010)) { throw "MSI uninstall failed: $($remove.ExitCode)" }
+          }
+
+      - name: Check macOS DMG and app launch
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p evidence
+          shopt -s nullglob
+          files=(packages/*.dmg)
+          test "${#files[@]}" -eq 1
+          hdiutil verify "${files[0]}"
+          volume="$(mktemp -d)"
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$volume" "${files[0]}"
+          trap 'hdiutil detach "$volume"' EXIT
+          app="$RUNNER_TEMP/FoxxDesk.app"
+          ditto "$volume/FoxxDesk.app" "$app"
+          plutil -p "$app/Contents/Info.plist" > evidence/macos-info.txt
+          grep -F 'com.carriez.foxxdesk' evidence/macos-info.txt
+          if ! codesign --verify --deep --strict "$app" > evidence/macos-signature.txt 2>&1; then
+            echo 'Package signature requires review' >> evidence/macos-signature.txt
+          fi
+          open -a "$app"
+          app_exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"
+          launched=false
+          for wait_step in {1..20}; do
+            if pgrep -x "$app_exe" >/dev/null; then launched=true; break; fi
+            sleep 2
+          done
+          test "$launched" = true
+          echo "FoxxDesk launched from the extracted DMG" > evidence/macos-launch.txt
+
+      - name: Upload desktop smoke evidence
+        if: success() || failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-desktop-smoke-${{ inputs.desktop_smoke_platform }}
+          path: evidence/

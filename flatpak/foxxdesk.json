@@ -27,6 +27,7 @@
       "build-commands": [
         "bsdtar -Oxf foxxdesk.deb data.tar.xz | bsdtar -xf -",
         "cp -r usr/* /app/",
+        "install -Dm644 com.foxxdesk.client.metainfo.xml /app/share/metainfo/com.foxxdesk.client.metainfo.xml",
         "mkdir -p /app/bin && ln -s /app/share/foxxdesk/foxxdesk /app/bin/foxxdesk"
       ],
       "sources": [

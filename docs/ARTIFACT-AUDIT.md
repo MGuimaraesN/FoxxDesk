@@ -37,3 +37,5 @@ Nome antigo em rótulo de produto, pacote Android, editor do instalador, texto i
 `status` representa a inspeção estática, usada pelo workflow para decidir se pode anexar os arquivos. `status_final` fica pendente até a revisão de instalação, inicialização, assinatura e testes funcionais. A publicação exige a aprovação do mantenedor.
 
 Para um APK x86-64 de uma execução anterior, o dispatch **FoxxDesk Build** aceita `android_smoke_run` com o ID da execução. Nesse modo o workflow só baixa o APK selecionado, inicia um emulador isolado, inspeciona a versão e testa instalação, abertura e desinstalação. A evidência é publicada como artefato de CI.
+
+Os parâmetros `desktop_smoke_run` e `desktop_smoke_platform` selecionam um candidato Windows ou macOS já gerado. O runner nativo abre o aplicativo, coleta metadados e verifica o MSI ou DMG quando aplicável. Rodadas distintas devem ser usadas para x86, x64 e ARM64 no Windows e para Intel e Apple Silicon no macOS.

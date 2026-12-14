@@ -37,9 +37,9 @@ Use the [quick start](docs/QUICKSTART.md) for installation, package verification
 
 ## Screenshot
 
-![FoxxDesk 1.5.4 preview settings on Linux](docs/screenshots/foxxdesk-1.5.4-linux-settings.png)
+![FoxxDesk 1.5.5 candidate settings on Linux](docs/screenshots/foxxdesk-1.5.5-linux-settings.png)
 
-Settings screen from the published 1.5.4 Linux x86-64 preview.
+Settings screen from the 1.5.5 Linux x86-64 Flutter build candidate.
 
 ![FoxxDesk 1.5.5 · Linux x86-64 Sciter](docs/screenshots/foxxdesk-1.5.5-linux-sciter.png)
 
