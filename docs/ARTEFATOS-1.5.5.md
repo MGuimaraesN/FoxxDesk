@@ -5,8 +5,8 @@ A tabela registra somente os testes executados para cada alvo. Um resultado apro
 | Arquivo | Plataforma | Arquitetura | Formato | Versão | Compilação | Instalação | Inicialização | Rebrand | Assinatura | Testes funcionais | Status final |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | foxxdesk-1.5.5-x86-sciter.exe | Windows | x86 | EXE Sciter | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
-| foxxdesk-1.5.5-x86_64.exe | Windows | x86_64 | EXE portátil/instalável | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
-| foxxdesk-1.5.5-x86_64.msi | Windows | x86_64 | MSI | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| foxxdesk-1.5.5-x86_64.exe | Windows | x86_64 | EXE portátil/instalável | 1.5.5 | APROVADO | PENDENTE | PENDENTE | REPROVADO | PENDENTE | PENDENTE | REPROVADO |
+| foxxdesk-1.5.5-x86_64.msi | Windows | x86_64 | MSI | 1.5.5 | APROVADO | APROVADO | PENDENTE | APROVADO | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-aarch64.exe | Windows | aarch64 | EXE portátil/instalável | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-aarch64.msi | Windows | aarch64 | MSI | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-x86_64.dmg | macOS | x86_64 | DMG com APP | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
@@ -26,7 +26,7 @@ A tabela registra somente os testes executados para cada alvo. Um resultado apro
 | foxxdesk-1.5.5-x86_64-sciter.flatpak | Linux | x86_64 | Flatpak Sciter | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | NÃO APLICÁVEL | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-armv7-sciter.deb | Linux | armv7 | DEB Sciter | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | NÃO APLICÁVEL | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-riscv64.deb | Linux | riscv64 | DEB Flutter | 1.5.5 | APROVADO | PENDENTE | PENDENTE | APROVADO | NÃO APLICÁVEL | PENDENTE | PENDENTE |
-| foxxdesk-1.5.5-armv7.apk | Android | armv7 | APK | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| foxxdesk-1.5.5-armv7.apk | Android | armv7 | APK | 1.5.5 | APROVADO | PENDENTE | PENDENTE | APROVADO | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-aarch64.apk | Android | aarch64 | APK | 1.5.5 | APROVADO | PENDENTE | PENDENTE | APROVADO | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-x86_64.apk | Android | x86_64 | APK | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
 | foxxdesk-1.5.5-universal.apk | Android | universal | APK | 1.5.5 | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
@@ -35,10 +35,10 @@ A tabela registra somente os testes executados para cada alvo. Um resultado apro
 ## Observações dos candidatos
 
 - `foxxdesk-1.5.5-x86-sciter.exe` — Primeiro job parou ao extrair o driver com unzip ausente. Reexecução usa tar.exe.
-- `foxxdesk-1.5.5-x86_64.exe` — O segundo ciclo passou pela extração do SDK. A auditoria depende do pacote.
-- `foxxdesk-1.5.5-x86_64.msi` — A auditoria de MSI depende do instalador final e do runner Windows.
-- `foxxdesk-1.5.5-aarch64.exe` — O segundo ciclo passou pela extração do SDK. A auditoria depende do pacote.
-- `foxxdesk-1.5.5-aarch64.msi` — A auditoria de MSI depende do instalador final e do runner Windows.
+- `foxxdesk-1.5.5-x86_64.exe` — Artefato desta rodada reprovado na inspeção. O candidato x64 do segundo ciclo ficou sem CompanyName. O metadado foi incluído no empacotador, e uma nova compilação está em validação.
+- `foxxdesk-1.5.5-x86_64.msi` — Instalação, registro e desinstalação passaram no Windows x64. A execução 49305240816 isolou o resultado do teste do EXE.
+- `foxxdesk-1.5.5-aarch64.exe` — O runner ARM64 passou pela extração do SDK. A auditoria depende do pacote.
+- `foxxdesk-1.5.5-aarch64.msi` — A auditoria depende do instalador final e do runner ARM64.
 - `foxxdesk-1.5.5-x86_64.dmg` — Runner Intel ainda em validação.
 - `foxxdesk-1.5.5-aarch64.dmg` — DMG montado e APP aberto no runner. O bundle do candidato inicial falhou na verificação da assinatura; novo empacotamento foi solicitado.
 - `foxxdesk-1.5.5-x86_64.deb` — O x86-64 foi instalado, aberto e removido em Ubuntu 24.04. ARM64 precisa de teste próprio.
@@ -50,7 +50,7 @@ A tabela registra somente os testes executados para cada alvo. Um resultado apro
 - `foxxdesk-1.5.5-x86_64-sciter.deb` — O candidato da CI passou no exame estático. Uma compilação local posterior passou em atualização 1.5.4 → 1.5.5, abertura, desinstalação e sessão direta com controle do mouse.
 - `foxxdesk-1.5.5-armv7-sciter.deb` — A preparação otimizada ainda está em validação no runner emulado.
 - `foxxdesk-1.5.5-riscv64.deb` — O segundo ciclo gerou o pacote, após sincronizar as dependências Multi-Arch.
-- `foxxdesk-1.5.5-armv7.apk` — Biblioteca nativa compilada. O primeiro APK falhou no Gradle e foi reexecutado.
+- `foxxdesk-1.5.5-armv7.apk` — APK recompilado e auditado. Manifesto com.foxxdesk, versionCode 1073 e ELF ARM32 verificados. A instalação em ARMv7 continua pendente.
 - `foxxdesk-1.5.5-aarch64.apk` — Manifesto com.foxxdesk, versionCode 2073, ELF ARM64 e certificado de debug verificados. Instalação em ARM está pendente.
 - `foxxdesk-1.5.5-x86_64.apk` — O primeiro APK falhou no Gradle. A reexecução e o smoke no emulador usam etapas próprias.
 - `foxxdesk-1.5.5-universal.apk` — Depende dos builds nativos das três ABIs.
@@ -70,10 +70,13 @@ a47c21843a98202c00bae7cb2eae6d0a2310e71fd8cae6247ebdd0c2e66da9f8  foxxdesk-1.5.5
 50cd3b888e1cf83523058954500d1a720bdce78f0baf2ae880c96349a91c0e5c  foxxdesk-1.5.5-aarch64.apk
 36e5468d991d5658130d070a705ef9e00d507815dcaff6021693913b35fa7400  foxxdesk-1.5.5-aarch64.deb
 015783e75c3ed3223204e036d2301f8036dc5d59f32a9447cb62daeba7c14976  foxxdesk-1.5.5-aarch64.dmg
+452e35e1ec526b6a465aa61399fe0764dce44abd4ab2584d0d069190fccbf20c  foxxdesk-1.5.5-armv7.apk
 d56a5bd5e35a398ed429319bc3f3ddaf4adc1aa3219901cb2cc29b3b19902039  foxxdesk-1.5.5-riscv64.deb
 ac4a9f4b378c51eaa47520f211a3dca8bed8ee5e2331f52b1c91ad3305f728e5  foxxdesk-1.5.5-x86_64-sciter.deb
 661a399b8f262e4a28a824043bb32fef40933f0eda7a926a76dbb21a466b09b8  foxxdesk-1.5.5-x86_64.AppImage
 813a1f05701319f7a86e6c4e84118a22b3e6254ce1321961d29e30f197fa23fa  foxxdesk-1.5.5-x86_64.deb
+c79de11b852ab45ce8dc435fb94549f3c21374d73ac9865fc75c3d8eef00e7d4  foxxdesk-1.5.5-x86_64.exe
+80706132d34c61cb4ca66bae6b78fec73661bbfa900c1f9b45812f16d597fc58  foxxdesk-1.5.5-x86_64.msi
 02253f8fe1d2fcb4190d6ff2d659de1e21bd139a59e13b746791e8094bf0d98b  liblibrustdesk.a
 61f849e9f5ee3d41d11c8c5e70b2b9519aec99c2e434b54d6408e2760f02f9cb  foxxdesk-1.5.5-x86_64-sciter.deb (build local)
 ```
