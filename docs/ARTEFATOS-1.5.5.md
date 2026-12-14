@@ -1,6 +1,6 @@
 # Matriz dos candidatos FoxxDesk 1.5.5
 
-Evidências disponíveis em 14 de dezembro de 2026, 14h13 UTC. A tabela registra somente os testes executados para cada alvo. Um resultado aprovado em inspeção estática não libera o pacote para publicação. Os binários citados vieram de execuções diferentes durante a depuração.
+Evidências disponíveis em 14 de dezembro de 2026, 14h16 UTC. A tabela registra somente os testes executados para cada alvo. Um resultado aprovado em inspeção estática não libera o pacote para publicação. Os binários citados vieram de execuções diferentes durante a depuração.
 
 | Arquivo | Plataforma | Arquitetura | Formato | Versão | Compilação | Instalação | Inicialização | Rebrand | Assinatura | Testes funcionais | Status final |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ Evidências disponíveis em 14 de dezembro de 2026, 14h13 UTC. A tabela registra
 - `foxxdesk-1.5.5-armv7-sciter.deb` — A preparação otimizada ainda está em validação no runner emulado.
 - `foxxdesk-1.5.5-riscv64.deb` — O segundo ciclo gerou o pacote, após sincronizar as dependências Multi-Arch.
 - `foxxdesk-1.5.5-armv7.apk` — APK recompilado e auditado. Manifesto com.foxxdesk, versionCode 1073 e ELF ARM32 verificados. A instalação em ARMv7 continua pendente.
-- `foxxdesk-1.5.5-aarch64.apk` — Manifesto com.foxxdesk, versionCode 2073, ELF ARM64 e certificado de debug verificados. Instalação em ARM está pendente.
+- `foxxdesk-1.5.5-aarch64.apk` — O APK da segunda execução passou com com.foxxdesk, versionCode 2073, ELF ARM64 e certificado de debug. Instalação em ARM está pendente.
 - `foxxdesk-1.5.5-x86_64.apk` — O primeiro APK falhou no Gradle. A reexecução e o smoke no emulador usam etapas próprias.
 - `foxxdesk-1.5.5-universal.apk` — Depende dos builds nativos das três ABIs.
 - `liblibrustdesk.a` — Arquivo Mach-O ARM64 conferido. O build do app sem assinatura passou e não houve IPA distribuível.
@@ -67,7 +67,7 @@ cfaf74adbda7a4e109bc6fc4770fb22f8ed1ceb4a4c7fb0aa9f6042b1bada9f3  foxxdesk-1.5.5
 3202e5022bdffbf5381a9a09e79604f4c0a353e746208cc16f78b5ed505940db  foxxdesk-1.5.5-0.x86_64-suse.rpm
 709ccc68f6275dc5935b56f8544837d46121e4494f97479e705c20d408ee132b  foxxdesk-1.5.5-0.x86_64.rpm
 a47c21843a98202c00bae7cb2eae6d0a2310e71fd8cae6247ebdd0c2e66da9f8  foxxdesk-1.5.5-aarch64.AppImage
-50cd3b888e1cf83523058954500d1a720bdce78f0baf2ae880c96349a91c0e5c  foxxdesk-1.5.5-aarch64.apk
+92c574e60a2575125583ee0978766d952bd76d3463ba5d0c9ebb6e6772b574d6  foxxdesk-1.5.5-aarch64.apk
 36e5468d991d5658130d070a705ef9e00d507815dcaff6021693913b35fa7400  foxxdesk-1.5.5-aarch64.deb
 015783e75c3ed3223204e036d2301f8036dc5d59f32a9447cb62daeba7c14976  foxxdesk-1.5.5-aarch64.dmg
 452e35e1ec526b6a465aa61399fe0764dce44abd4ab2584d0d069190fccbf20c  foxxdesk-1.5.5-armv7.apk
