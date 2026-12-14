@@ -1,5 +1,12 @@
 # FoxxDesk Guide
 
+## Project Maintenance
+
+* Use the root READMEs and [CONTRIBUTING.md](CONTRIBUTING.md) for public FoxxDesk guidance.
+* Treat RustDesk references as upstream attribution, compatibility identifiers, or explicitly labeled external documentation. Check package metadata and UI links separately.
+* Keep release source and submodule revisions reproducible. See [upstream sync and releases](docs/MAINTAINING.md).
+* Document platform checks performed and report untested targets. Update both root READMEs when changing the download or installation path.
+
 ## Project Layout
 
 ### Directory Structure

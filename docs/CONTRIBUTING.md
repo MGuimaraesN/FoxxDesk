@@ -1,3 +1,5 @@
+> Historical upstream material. See the [FoxxDesk contribution guide](../CONTRIBUTING.md) for current FoxxDesk information.
+
 # Contributing to FoxxDesk
 
 FoxxDesk welcomes contributions from everyone. Here are the guidelines if you are

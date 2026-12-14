@@ -1,3 +1,5 @@
+> Historical upstream material. See the [FoxxDesk code of conduct](../CODE_OF_CONDUCT.md) for current FoxxDesk information.
+
 
 # Contributor Covenant Code of Conduct
 

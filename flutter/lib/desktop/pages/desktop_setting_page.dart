@@ -2663,7 +2663,7 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://mgnsystems.xyz');
+                    launchUrlString('https://github.com/MGuimaraesN/FoxxDesk/blob/main/docs/PRIVACY.md');
                   },
                   child: Text(
                     translate('Privacy Statement'),

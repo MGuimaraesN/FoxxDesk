@@ -1098,8 +1098,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 leading: Icon(Icons.perm_identity)),
             SettingsTile(
               title: Text(translate("Privacy Statement")),
-              onPressed: (context) =>
-                  launchUrlString('https://mgnsystems.xyz'),
+              onPressed: (context) => launchUrlString(
+                  'https://github.com/MGuimaraesN/FoxxDesk/blob/main/docs/PRIVACY.md'),
               leading: Icon(Icons.privacy_tip),
             )
           ],

@@ -1,0 +1,18 @@
+# Authors and upstream
+
+**MGN Systems** maintains FoxxDesk. The GitHub repository is maintained under [MGuimaraesN](https://github.com/MGuimaraesN). The source history records the authors and co-authors of individual changes.
+
+FoxxDesk is derived from [RustDesk](https://github.com/rustdesk/rustdesk), originally developed by Purslane Tech Pte. Ltd. and the RustDesk community. Copyright in the original code remains with its respective holders. Credit belongs to upstream and FoxxDesk contributors, including translators, testers and maintainers of the libraries and assets bundled by each build.
+
+## Upstream base
+
+The 1.5.4 upgrade branch starts from [RustDesk 1.5.4, commit 244a2dc3e](https://github.com/rustdesk/rustdesk/tree/244a2dc3e66453747902824b618f5a73dfd17d80). Its [hbb_common fork](https://github.com/MGuimaraesN/hbb_common/tree/cf7d62dbf7d61913f93cb63d599d844f2991fb2d) adds a branding commit over the pinned upstream revision `4aa4ed2`. The superproject and its submodule retain the recorded upstream history.
+
+FoxxDesk work includes the product branding and platform packaging, configurable Smart CI builds and the Android build recovery tooling. The RustDesk protocol, core remote session features, upstream language translations and support for configuring an ID and relay server come from the upstream code.
+
+## Credits and notices
+
+- [RustDesk contributors](https://github.com/rustdesk/rustdesk/graphs/contributors) and [FoxxDesk contributors](https://github.com/MGuimaraesN/FoxxDesk/graphs/contributors).
+- [GNU AGPL v3.0](LICENCE), [Enigo MIT license](libs/enigo/LICENSE) and the notices in vendored source and packaging files.
+- The archived localized guides and screenshots in `docs/` retain upstream content and attribution. Consult the two root READMEs for FoxxDesk downloads and project links.
+- See [licensing and distribution](docs/LICENSING.md) for bundled components and server obligations.

@@ -26,7 +26,6 @@ env:
   RS_PUB_KEY: "${{ secrets.RS_PUB_KEY }}"
   RENDEZVOUS_SERVER: "${{ secrets.RENDEZVOUS_SERVER }}"
   API_SERVER: "${{ secrets.API_SERVER }}"
-  UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}"
 
 jobs:
@@ -395,7 +394,7 @@ jobs:
           esac
           popd
           mkdir -p signed-apk; pushd signed-apk
-          mv ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk ./foxxdesk-test-${{ matrix.job.ref }}-${{ matrix.job.ndk }}.apk
+          mv ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk ./foxxdesk-test-${{ matrix.job.ref }}-${{ env.NDK_VERSION }}.apk
 
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         name: Sign app APK

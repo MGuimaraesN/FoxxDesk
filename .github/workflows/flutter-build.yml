@@ -1,5 +1,5 @@
 # FoxxDesk Smart CI V35.2
-name: Build the flutter version of the RustDesk
+name: FoxxDesk platform build
 
 on:
   workflow_call:
@@ -21,7 +21,10 @@ on:
         default: false
       publish-release:
         type: boolean
-        default: true
+        default: false
+      draft-release:
+        type: boolean
+        default: false
       publish-update-metadata:
         type: boolean
         default: false
@@ -383,7 +386,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -642,6 +645,8 @@ jobs:
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./SignOutput/foxxdesk-*.msi
@@ -740,7 +745,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -871,6 +876,8 @@ jobs:
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./SignOutput/foxxdesk-*.exe
@@ -1192,7 +1199,7 @@ jobs:
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1306,6 +1313,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             foxxdesk*-${{ matrix.job.arch }}.dmg
@@ -1532,6 +1541,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: foxxdesk-${{ env.VERSION }}-unsigned.tar.gz
 
@@ -1712,7 +1723,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1859,6 +1870,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
@@ -1868,6 +1881,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             signed-apk/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
@@ -2055,7 +2070,7 @@ jobs:
         if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+          name: foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish signed apk package
@@ -2063,6 +2078,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
@@ -2072,6 +2089,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
@@ -2213,7 +2232,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ ((!inputs.upload-artifact && github.ref == 'refs/heads/master') || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -2511,6 +2530,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             foxxdesk-*.deb
@@ -2569,6 +2590,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             res/foxxdesk-${{ env.VERSION }}*.zst
@@ -2851,6 +2874,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ${{ env.DEB }}
@@ -2959,7 +2984,6 @@ jobs:
         run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: FoxxDesk managed Linux sciter builder
-        if: ${{ true }}
         id: vcpkg
         shell: bash
         env:
@@ -3173,6 +3197,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
@@ -3234,6 +3260,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ./appimage/foxxdesk-${{ env.VERSION }}-*.AppImage
@@ -3330,6 +3358,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
@@ -3343,7 +3373,7 @@ jobs:
           if-no-files-found: error
 
   build-rustdesk-web:
-    if: False
+    if: ${{ false }}
     needs: [validate-update-metadata-keys]
     name: build-rustdesk-web
     runs-on: ubuntu-22.04
@@ -3431,6 +3461,8 @@ jobs:
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
+          draft: ${{ inputs.draft-release }}
+          fail_on_unmatched_files: ${{ inputs.draft-release }}
           tag_name: ${{ env.TAG_NAME }}
           files: |
             flutter/build/foxxdesk-${{ env.VERSION }}-${{ env.RELEASE_NAME }}.tar.gz

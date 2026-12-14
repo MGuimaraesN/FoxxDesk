@@ -1,3 +1,5 @@
+> Historical upstream material. See the [README atual do FoxxDesk em português](../README.pt-BR.md) for current FoxxDesk information.
+
 <p align="center">
   <img src="../res/logo-header.svg" alt="FoxxDesk - Seu desktop remoto"><br>
   <a href="#compilar">Compilar</a> •

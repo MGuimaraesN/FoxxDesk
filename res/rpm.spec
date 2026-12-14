@@ -1,17 +1,17 @@
 Name:       foxxdesk
 Version:    1.5.4
 Release:    0
-Summary:    RPM package
-License:    GPL-3.0
-URL:        https://rustdesk.com
-Vendor:     FoxxDesk / MGN <mateus@mguimaraesn.dev>
+Summary:    FoxxDesk remote desktop and support client
+License:    AGPL-3.0-only
+URL:        https://mgnsystems.xyz
+Vendor:     MGN Systems <mateus@mguimaraesn.dev>
 Requires:   gtk3 libxcb libXfixes alsa-lib libva2 gstreamer1-plugins-base
 Recommends: libayatana-appindicator-gtk3 libxdo
 
 # https://docs.fedoraproject.org/en-US/packaging-guidelines/Scriptlets/
 
 %description
-The best open-source remote desktop client software, written in Rust.
+FoxxDesk is an open-source remote desktop client based on RustDesk.
 
 %prep
 # we have no source, so nothing here

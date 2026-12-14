@@ -1,11 +1,8 @@
-Applicazione open source per desktop remoto, l'alternativa open source a TeamViewer.
-Codice sorgente: https://github.com/rustdesk/rustdesk
-Documentazione: https://rustdesk.com/docs/it/client/android/
+Client desktop remoto open source basato su RustDesk.
 
-Per consentire a un dispositivo remoto di controllare il tuo Android tramite mouse o tocco, devi permettere a RustDesk di utilizzare il servizio "Accessibilità". RustDesk utilizza l'API AccessibilityService per implementare il controllo remoto su Android.
+Usa FoxxDesk per accedere a dispositivi autorizzati, trasferire file e configurare i tuoi server ID e relay.
 
-Oltre al controllo remoto, puoi anche trasferire facilmente file tra dispositivi Android e PC con RustDesk.
+Per controllare Android da un altro dispositivo, autorizza la condivisione dello schermo e abilita il servizio di accessibilità di FoxxDesk per il tocco e il mouse.
 
-Hai il controllo totale dei tuoi dati, senza preoccupazioni per la sicurezza. Puoi usare il nostro server rendezvous/relay, optare per l'hosting autonomo, o scrivere il tuo server rendezvous/relay. Il server auto-ospitato è gratuito e open source: https://github.com/rustdesk/rustdesk-server
-
-Scarica e installa la versione per desktop da: https://rustdesk.com — potrai quindi accedere e controllare il tuo computer dal cellulare, o controllare il tuo cellulare dal computer.
+Download e codice sorgente
+https://github.com/MGuimaraesN/FoxxDesk

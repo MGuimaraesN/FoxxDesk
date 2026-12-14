@@ -1,0 +1,48 @@
+# Building FoxxDesk
+
+Clone the repository with `git clone --recurse-submodules https://github.com/MGuimaraesN/FoxxDesk.git`. For the 1.5.4 upgrade work, check out `upgrade/foxxdesk-1.5.4`. In an existing checkout, run `git submodule update --init --recursive` after switching commits.
+
+## Native builds
+
+The workflow files record the compiler, native library, SDK and runner combinations. Read the relevant platform job before building.
+
+| Path | Source of build requirements |
+| --- | --- |
+| Linux Rust workspace and feature tests | [CI](../.github/workflows/ci.yml), Rust stable and the pinned vcpkg revision |
+| Flutter desktop and mobile | [Platform build](../.github/workflows/flutter-build.yml), Flutter 3.24.5 by default, Flutter 3.44.9 for eligible ARM/RISC-V jobs, and a separate Linux ARM Flutter SDK |
+| Legacy Sciter | [Platform build](../.github/workflows/flutter-build.yml), pinned Rust and platform-specific Sciter libraries |
+| Rust–Dart bridge | [Bridge workflow](../.github/workflows/bridge.yml), the pinned generator and Flutter variants |
+| Android offline Maven fallback | [Verified vendor manifest](../vendor/maven-fallback/manifest.json) and [Android checker](../scripts/foxxdesk_android_check.py) |
+
+For Linux Rust development, install the native prerequisite packages listed in `ci.yml`. Use a full vcpkg checkout for the pinned port trees. Set `VCPKG_ROOT` to the checkout at the workflow's `VCPKG_COMMIT_ID` and use vcpkg in manifest mode from the repository root.
+
+```sh
+"$VCPKG_ROOT/vcpkg" install --x-install-root="$VCPKG_ROOT/installed"
+cargo build --locked
+cargo test --locked --workspace --no-fail-fast
+```
+
+For the legacy GUI, use the Sciter library and Rust version for your target from the platform workflow. For Flutter builds and tests, take matching bridge outputs from the project CI build for your source revision. The local development instructions in [AGENTS.md](../AGENTS.md#flutter-rust-bridge) cover gitignored bridge files.
+
+```sh
+cd flutter
+flutter pub get --enforce-lockfile
+flutter test
+```
+
+With the Flutter SDK on your path, the bridge artifacts in place and Linux dependencies installed, run `python3 build.py --flutter --hwcodec --unix-file-copy-paste` from the repository root to build and package the desktop client. Use the [Linux build job](../.github/workflows/flutter-build.yml) for the exact SDK patches and packaging tools.
+
+The full workflow builds iOS for the Apple toolchain. Check Releases for distributable assets. The Web UI requires the separate `flutter/web/js` runtime, which the Git checkout does not include. The project repository can be cloned and built for native targets separately from that runtime.
+
+## CI and local tooling
+
+The **FoxxDesk Build** workflow accepts `fast`, `custom` and `full` builds. Use `custom` with one or more comma-separated groups for platform-specific testing. For example, use `windows`, `linux` or `android` on a repository branch that contains the workflow. The test cache is available for manual development builds. See the [release process](MAINTAINING.md#release-process) for a clean full run.
+
+```sh
+python3 -m unittest discover -s scripts -p 'test_*.py'
+python3 scripts/foxxdesk_android_check.py --target . --require-tracked
+python3.12 -m pip install --only-binary=:all: --require-hashes -r res/update/update_metadata_requirements.txt
+python3.12 -m unittest discover -s res/update -p 'test_*.py'
+```
+
+Install the signing test dependencies in a Python 3.12 virtual environment. The pinned wheels apply to Linux x86-64. CI also validates workflow syntax and internal links in the current project guides.

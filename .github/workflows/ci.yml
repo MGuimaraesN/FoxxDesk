@@ -16,6 +16,7 @@ on:
   push:
     branches:
       - master
+      - main
     paths-ignore:
       - ".github/**"
       - "docs/**"
@@ -23,6 +24,9 @@ on:
       - "res/**"
       - "appimage/**"
       - "flatpak/**"
+
+permissions:
+  contents: read
 
 jobs:
   # ensure_cargo_fmt:
@@ -175,20 +179,13 @@ jobs:
 
     - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       with:
-        # PRs restore master's entry; letting each PR save its own ~2 GB evicts the other caches.
-        save-if: ${{ github.ref == 'refs/heads/master' }}
+        # PRs restore the default branch's entry; letting each PR save its own ~2 GB evicts the other caches.
+        save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
     - name: Build
-      uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505 # v1
-      with:
-        use-cross: ${{ matrix.job.use-cross }}
-        command: build
-        args: --locked --target=${{ matrix.job.target }}
-
-    - name: clean
-      shell: bash
-      run: |
-        cargo clean
+      env:
+        TARGET: ${{ matrix.job.target }}
+      run: cargo build --locked --target="$TARGET"
 
     # - name: Strip debug information from executable
     #   id: strip
@@ -242,16 +239,17 @@ jobs:
             ;;
         esac;
 
-        #deprecated echo ::set-output name=CARGO_TEST_OPTIONS::${CARGO_TEST_OPTIONS}
         echo "CARGO_TEST_OPTIONS=${CARGO_TEST_OPTIONS}" >> $GITHUB_ENV
         echo "CARGO_TEST_OPTIONS=${CARGO_TEST_OPTIONS}" >> $GITHUB_OUTPUT
 
     - name: Run tests
-      uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505 # v1
-      with:
-        use-cross: ${{ matrix.job.use-cross }}
-        command: test
-        args: --locked --target=${{ matrix.job.target }} ${{ steps.test-options.outputs.CARGO_TEST_OPTIONS}}
+      shell: bash
+      env:
+        TARGET: ${{ matrix.job.target }}
+        TEST_OPTIONS: ${{ steps.test-options.outputs.CARGO_TEST_OPTIONS }}
+      run: |
+        read -ra options <<< "$TEST_OPTIONS"
+        cargo test --locked --target="$TARGET" "${options[@]}"
 
     # drm and unix-file-copy-paste are off by default, so the run above compiles none of their tests.
     - name: Run drm and unix-file-copy-paste tests

@@ -83,7 +83,7 @@ class ConnectStatus: Reactor.Component {
         } else if (connect_status == -1) {
             return translate('not_ready_status');
         } else if (connect_status == 0) {
-            return translate('connecting_status');
+            return translate('Connecting...');
         }
         if (!handler.using_public_server()) return translate('Ready');
         return <span>{translate("Ready")}, <span .link #setup-server>{translate("setup_server_tip")}</span></span>;
@@ -94,7 +94,7 @@ class ConnectStatus: Reactor.Component {
     }
 
     event click $(#setup-server) () {
-        handler.open_url("https://mgnsystems.xyz/blog/id-relay-set/");
+        handler.open_url("https://github.com/MGuimaraesN/FoxxDesk/blob/main/docs/SELF-HOSTING.md");
     }
 }
 
@@ -602,7 +602,7 @@ class MyIdMenu: Reactor.Component {
         msgbox("custom-nocancel-nook-hasclose", translate("About") + " " + name, "<div style='line-height: 2em'> \
             <div>Version: " + handler.get_version() + " \
             <div>Fingerprint: " + handler.get_fingerprint() + " \
-            <div .link .custom-event url='https://mgnsystems.xyz'>" + translate("Privacy Statement") + "</div> \
+            <div .link .custom-event url='https://github.com/MGuimaraesN/FoxxDesk/blob/main/docs/PRIVACY.md'>" + translate("Privacy Statement") + "</div> \
             <div .link .custom-event url='https://mgnsystems.xyz'>" + translate("Website") + "</div> \
 	    <div style='background: #2c8cff; color: white; padding: 1em; margin-top: 1em;'>Copyright &copy; 2026 MGN Systems.\
             <br />" + handler.get_license() + " \
@@ -837,7 +837,7 @@ class UpdateMe: Reactor.Component {
     }
 
     event click $(#install-me) {
-        handler.open_url("https://mgnsystems.xyz/download");
+        handler.open_url("https://github.com/MGuimaraesN/FoxxDesk/releases");
         return;
         if (!is_win) {
             handler.open_url("https://mgnsystems.xyz");

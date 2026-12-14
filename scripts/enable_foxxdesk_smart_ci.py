@@ -341,7 +341,9 @@ def main():
     root=Path(args.target).resolve(); source=Path(__file__).resolve().parent
     wf=root/'.github/workflows/flutter-build.yml'; wrapper=root/'.github/workflows/foxxdesk-build.yml'
     old=wf.read_text(); new=validate_expression_quotes(fix_android_workflow(fix_workflow(optimize(old))))
-    changes={wf:new,wrapper:WRAPPER}
+    changes={wf:new}
+    if not wrapper.is_file() or "draft-release: ${{ inputs.publish_release }}" not in wrapper.read_text():
+        changes[wrapper]=WRAPPER
     ignore=root/'.gitignore'
     changes[ignore]=fix_ignore(ignore.read_text(encoding='utf-8'))
     changes.update(android_plan(root, source/'android_recovery_1_5_4'))

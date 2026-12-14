@@ -17,7 +17,7 @@ on:
         type: boolean
         default: true
       publish_release:
-        description: "Publish prerelease (full, clean build only)"
+        description: "Prepare a draft prerelease (full, clean build only)"
         type: boolean
         default: false
       upload_artifact:
@@ -25,14 +25,20 @@ on:
         type: boolean
         default: true
       upload_tag:
-        description: "Release tag (used only when publishing)"
+        description: "Existing FoxxDesk tag (required for a draft prerelease)"
         type: string
-        default: "foxxdesk-nightly"
+        default: ""
 
 permissions:
-  contents: write
-  actions: read
-  packages: write
+  contents: read
+
+concurrency:
+  group: foxxdesk-build-${{ inputs.publish_release && inputs.upload_tag || github.run_id }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   check:
@@ -60,8 +66,74 @@ jobs:
           if os.environ['RELEASE']=='true' and (mode!='full' or os.environ['SMART']=='true'):
               raise SystemExit('Release requires full mode and smart_cache=false')
           PYVALID
-  build:
+
+  prepare-release:
+    if: inputs.publish_release
     needs: [check]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.draft.outputs.tag }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.upload_tag }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Validate the tag and build version
+        run: |
+          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
+            echo "::error::Dispatch this build on the exact tag supplied in upload_tag."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          tag = os.environ["TAG"]
+          versions = [
+              re.search(r'^version = "(\d+\.\d+\.\d+)"$', Path("Cargo.toml").read_text(), re.M),
+              re.search(r'^version: (\d+\.\d+\.\d+)\+\d+$', Path("flutter/pubspec.yaml").read_text(), re.M),
+              re.search(r'^  VERSION: "(\d+\.\d+\.\d+)"$', Path(".github/workflows/flutter-build.yml").read_text(), re.M),
+          ]
+          if not all(versions) or len({version.group(1) for version in versions}) != 1:
+              raise SystemExit("Cargo, Flutter and the platform workflow must have the same version")
+          version = versions[0].group(1)
+          if not re.fullmatch(rf"foxxdesk-{re.escape(version)}(?:-[1-9][0-9]*)?", tag):
+              raise SystemExit(f"Use a new foxxdesk-{version} or foxxdesk-{version}-<build> tag")
+          PY
+          resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          test "$resolved_sha" = "$GITHUB_SHA"
+
+      - name: Create the draft prerelease
+        id: draft
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
+          if ! jq -e --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)' releases.json > /dev/null; then
+            echo "::error::A release or draft already exists for $TAG."
+            exit 1
+          fi
+          printf 'Built from commit `%s`.\n\n[Build run](%s/%s/actions/runs/%s)\n\n' \
+            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.md
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --prerelease --title "FoxxDesk ${TAG#foxxdesk-}" \
+            --generate-notes --notes-file release-notes.md
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [check, prepare-release]
+    if: >-
+      !cancelled() && needs.check.result == 'success' &&
+      (needs.prepare-release.result == 'success' ||
+       (!inputs.publish_release && needs.prepare-release.result == 'skipped'))
+    permissions:
+      contents: write
+      actions: read
+      packages: write
     name: FoxxDesk reusable Flutter build
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
@@ -73,3 +145,51 @@ jobs:
       targets: ${{ inputs.targets }}
       smart-cache: ${{ inputs.smart_cache }}
       publish-release: ${{ inputs.publish_release }}
+      draft-release: ${{ inputs.publish_release }}
+
+  complete-draft:
+    needs: [prepare-release, build]
+    if: inputs.publish_release
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.prepare-release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Download source SBOM
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: foxxdesk-sbom
+          path: release-assets
+
+      - name: Archive the source from the tagged checkout
+        run: |
+          source_dir="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$source_dir"
+          mkdir -p "$source_dir/libs/hbb_common"
+          git -C libs/hbb_common archive HEAD | tar -x -C "$source_dir/libs/hbb_common"
+          tar --sort=name --numeric-owner --owner=0 --group=0 \
+            --mtime="@$(git log -1 --format=%ct)" -C "$source_dir" -cf - . \
+            | gzip -n > "release-assets/$TAG-source.tar.gz"
+
+      - name: Attach release metadata and SHA-256 manifest
+        run: |
+          release_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" \
+            | jq -r --arg tag "$TAG" 'map(.[]) | map(select(.draft and .tag_name == $tag)) | if length == 1 then .[0].id else empty end')"
+          test -n "$release_id"
+          resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          test "$resolved_sha" = "$GITHUB_SHA"
+          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' release-assets/foxxdesk.sbom.json > /dev/null
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
+            "release-assets/$TAG-source.tar.gz" release-assets/foxxdesk.sbom.json LICENCE
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
+            | python3 scripts/foxxdesk_release_checksums.py > release-assets/SHA256SUMS
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/SHA256SUMS
+          printf '[Review the draft release](%s/%s/releases/tag/%s)\n' \
+            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
