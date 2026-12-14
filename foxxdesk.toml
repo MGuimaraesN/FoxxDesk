@@ -12,7 +12,7 @@ version = "1.5.5"
 android_build = 73
 
 [rebrand]
-reviewed_commit = "54e2c36c2ff141ea3ddcc609e9be74c99232e54a"
+reviewed_commit = "8c2a43e5e207077f6221a6e3e3d26490344be45c"
 
 [upstream."1.5.5"]
 commit = "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf"

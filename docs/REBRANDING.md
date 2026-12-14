@@ -16,6 +16,8 @@ O caminho de saída do ZIP deve estar livre. O dry-run usa um diretório tempor�
 
 Para aplicar a uma árvore RustDesk existente, use apenas `--target /caminho/rustdesk-1.5.5` e o modo desejado. O script verifica o delta antes de escrever. Para validar o checkout FoxxDesk, execute `git submodule update --init --recursive` e `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run`. O alias `scripts/install_foxxdesk.py` aceita os mesmos argumentos na branch 1.5.5.
 
+O [guia self-hosted](SELF-HOSTING.md) cobre a configuração de servidores no cliente. Use `scripts/apply_foxxdesk_icon.py` quando precisar regenerar os ícones. Os parâmetros V35/V36 de reescrita e recuperação de código estão na branch de manutenção 1.5.4.
+
 ## Preparar a próxima versão
 
 1. Confirme a revisão da tag RustDesk e leia o gitlink real em `libs/hbb_common`.
@@ -59,6 +61,41 @@ Referências a `mgnsystems.xyz`, produto RustDesk em metadados de distribuição
 - As cinco notas `FOXXDESK_V35*` e `README_FOXXDESK_V3*` foram consolidadas neste guia. O [histórico 1.5.4](https://github.com/MGuimaraesN/FoxxDesk/tree/d3019b6c6a58834d79c2ba80c2f9c2fd5e24ee40) preserva as receitas originais.
 - Os patches V36.2 e o injetor V35 de Smart CI só atendiam à árvore antiga. O delta da 1.5.5 preserva as correções de identidade e os workflows já revisados. Saíram `apply_foxxdesk_v36_ui.py`, `foxxdesk_v36_2.py`, `enable_foxxdesk_smart_ci.py` e `foxxdesk_ci_hotfix.py`.
 - O wrapper `fix_foxxdesk_windows_flutter_build.py` chamava o helper ativo `fix_generated_bridge_compat.py`. As chamadas do build e do CI usam o helper diretamente.
-- O diretório `scripts/android_recovery_1_5_4/` continha 20 arquivos para o recuperador Kotlin antigo. A compilação 1.5.5 usa a árvore Android versionada. Os testes de JNI e de arquivos ausentes usam essa árvore, e os testes do fallback Gradle foram separados dos patches históricos.
+- O diretório `scripts/android_recovery_1_5_4/` continha 20 arquivos para o recuperador Kotlin antigo, incluindo uma cópia byte a byte da licença da raiz. A compilação 1.5.5 usa a árvore Android versionada. Os testes de JNI e de arquivos ausentes usam essa árvore, e os testes do fallback Gradle foram separados dos patches históricos.
 - A [página de publicação do site](WEBSITE.md) reúne a prévia, a hospedagem e a configuração DNS anteriormente divididas entre dois guias.
 - Foram preservados os geradores de ícone e bridge, workflows ativos, lockfiles, relatórios de auditoria, traduções e evidências por plataforma. A limpeza não excluiu caches e logs locais ignorados. O inventário de licenças de terceiros continua em [Licenciamento](LICENSING.md).
+
+### Inventário antes e após a revisão
+
+Os tamanhos medem o conteúdo rastreado por `git ls-tree`, sem o histórico Git, superprojeto duplicado, caches ou builds locais. O gitlink conta como um caminho no cliente e o conteúdo do submódulo é medido separadamente.
+
+| Componente | Revisão anterior | Revisão validada |
+| --- | --- | --- |
+| Cliente FoxxDesk | 1.256 caminhos, 23.017.552 bytes em `05a474003` | 1.232 caminhos, 22.475.543 bytes em `8c2a43e5e` |
+| Submódulo | 33 caminhos, 542.206 bytes em `cf7d62d` | 34 caminhos, 543.601 bytes em `0287ec4` |
+| Entrada do rebrand | 4.452 linhas | 90 linhas |
+| Verificação e aplicação da identidade | 164 linhas | 236 linhas |
+
+Foram excluídos 31 arquivos históricos e um teste foi renomeado para a função que continua ativa. O Git registra as exclusões com `git diff --name-status --diff-filter=D 05a474003..8c2a43e5e`. A reorganização consolidou a manutenção em `docs/` e reuniu o conteúdo público bilíngue em `site/`. Nenhuma dependência de compilação foi removida.
+
+```text
+FoxxDesk/
+├── docs/                 compilação, self-hosting, auditoria e publicação
+├── flutter/              interfaces e empacotamento Flutter
+├── libs/
+│   └── hbb_common/       submódulo fixado do fork
+├── res/                  empacotamento e recursos das plataformas
+├── scripts/              rebrand, verificação e tooling de CI
+├── site/
+│   ├── docs/ e terms/    documentação e termos em inglês
+│   └── pt-br/            páginas equivalentes em português
+├── src/                  cliente Rust e interface Sciter
+└── foxxdesk.toml          identidade e revisões de origem
+```
+
+### Validação e impacto
+
+- O fluxo oficial conferiu 1.134 arquivos do ZIP. Passaram dry-run, aplicação e segunda execução, tanto em diretório extraído quanto em checkout Git com o submódulo upstream inicializado. Um ZIP com alteração de conteúdo em README foi recusado antes de criar a saída.
+- A auditoria estática de pacotes anteriores aprovou quatro Windows Flutter e um DEB Sciter x86-64. Esses pacotes antecedem o novo gitlink. Recompile as variantes que distribuem o cliente e verifique a navegação de ajuda e metadados antes de homologar seus binários. Para validar o código novo, a CI de qualidade inicializa o submódulo, e os testes da biblioteca usam o lockfile do cliente.
+- Em `hbb_common/src/config.rs`, a ajuda geral abre o portal FoxxDesk. O caminho de compatibilidade da chave de ajuda e as rotas de conexão permanecem com o mesmo contrato. Em `src/lang.rs`, dois avisos de serviços upstream agora exibem o nome RustDesk a partir das mesmas chaves de tradução. O restante da aplicação usa as rotas existentes.
+- O site reúne documentação, downloads, privacidade, termos e assinatura em 16 páginas estáticas. O artefato de prévia inclui `/docs/` e `/pt-br/docs/` no mesmo diretório de publicação. A [hospedagem e o DNS](WEBSITE.md) controlam a disponibilidade pública.
