@@ -24,3 +24,5 @@ A comparação entre RustDesk 1.5.4 e 1.5.5 manteve o gitlink de `hbb_common`, o
 O vcpkg para os alvos regulares continua em `9e593bb18ea69cc5095e012465dcd675a822ed0d`. A revisão ARMv7 continua em `6f29f12e82a8293156836ad81cc9bf5af41fe836`. O ajuste no Windows usa os ZIPs oficiais dos mesmos SDKs Flutter e SHA-256 do manifesto oficial. O ajuste no RISC-V mantém o compilador cruzado e instala os runtimes GCC Multi-Arch na mesma transação.
 
 O Sciter legado continua com Rust 1.75 onde o workflow o exige, inclusive a restrição histórica de ABI no ecossistema macOS ARM. A matriz atual do fork empacota macOS com Flutter. O Dockerfile do repositório descreve um ambiente de compilação, sem imagem oficial de usuário final incluída na release.
+
+O Android usa Gradle 8.11.1 com o hash oficial da distribuição, Android Gradle Plugin 8.10.1, Kotlin 2.1.21, SDK 36 para compilação e target, e SDK mínimo 22. O wrapper aponta para o mesmo ZIP já usado na 1.5.4.
