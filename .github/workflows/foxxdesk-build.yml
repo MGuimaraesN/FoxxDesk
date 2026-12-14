@@ -310,7 +310,7 @@ jobs:
           documents=(LICENCE CHANGELOG.md)
           version="${TAG#foxxdesk-}"
           version="${version%%-*}"
-          for document in "docs/RELEASE-$version.md" "docs/COMPATIBILITY-$version.md" "docs/AUDITORIA-$version.md"; do
+          for document in "docs/RELEASE-$version.md" "docs/COMPATIBILITY-$version.md" "docs/AUDITORIA-$version.md" "docs/ARTEFATOS-$version.md"; do
             if [[ -f "$document" ]]; then documents+=("$document"); fi
           done
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* "${documents[@]}"

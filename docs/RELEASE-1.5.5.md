@@ -9,4 +9,6 @@ Rascunho para revisão da MGN Systems. Tag prevista `foxxdesk-1.5.5`.
 
 O [build de validação completo](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607) o [ciclo Android](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49298987981) e o [ciclo Windows/RISC-V](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49295659234) registram os candidatos e os bloqueadores. Anexos e tag de distribuição dependem da auditoria da matriz, dos testes funcionais possíveis e da validação das assinaturas aplicáveis.
 
+Consulte o [relatório](https://github.com/MGuimaraesN/FoxxDesk/blob/upgrade/foxxdesk-1.5.5/docs/AUDITORIA-1.5.5.md) e a [matriz individual](https://github.com/MGuimaraesN/FoxxDesk/blob/upgrade/foxxdesk-1.5.5/docs/ARTEFATOS-1.5.5.md) para ver as evidências por plataforma.
+
 O código-fonte correspondente, `SHA256SUMS`, o SBOM CycloneDX e as evidências aprovadas são anexados pelo workflow de rascunho. A publicação definitiva depende de aprovação da MGN Systems.
