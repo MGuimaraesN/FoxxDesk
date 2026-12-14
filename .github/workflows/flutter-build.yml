@@ -1840,7 +1840,8 @@ jobs:
       - name: Setup sign tool version variable
         shell: bash
         run: |
-          BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
+          BUILD_TOOL_VERSION=$(ls "${ANDROID_HOME:?}/build-tools/" | sort -V | tail -n 1)
+          test -x "$ANDROID_HOME/build-tools/$BUILD_TOOL_VERSION/apksigner"
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
 
@@ -2048,7 +2049,8 @@ jobs:
       - name: Setup sign tool version variable
         shell: bash
         run: |
-          BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
+          BUILD_TOOL_VERSION=$(ls "${ANDROID_HOME:?}/build-tools/" | sort -V | tail -n 1)
+          test -x "$ANDROID_HOME/build-tools/$BUILD_TOOL_VERSION/apksigner"
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
 
@@ -2980,7 +2982,7 @@ jobs:
       - name: Validate ARMv7 emulation
         if: matrix.job.arch == 'armv7'
         shell: bash
-        run: docker run --rm --platform linux/arm/v7 kingtous/rustdesk-build-env-arm:latest uname -m
+        run: docker run --rm --platform linux/arm/v7 kingtous/rustdesk-build-env-arm@sha256:01f9eae4383c109e3645c7afd670380bb964c26620868306ba2d68813b1a50bc uname -m
 
       - name: Authenticate GHCR for FoxxDesk builders
         if: ${{ (true) && (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
@@ -3048,8 +3050,8 @@ jobs:
               esac
               [ "$(git -C /tmp/cmake rev-parse HEAD)" = "${CMAKE_COMMIT:?no pinned CMake commit for this version}" ] || exit 1
               pushd /tmp/cmake
-              ./bootstrap --generator='Unix Makefiles' "--prefix=/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf"
-              make -j1 install
+              time ./bootstrap --parallel=4 --generator='Unix Makefiles' "--prefix=/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf" -- -DBUILD_TESTING=OFF
+              time make -j4 install
               popd
               rm -rf /tmp/cmake
               export PATH="/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf/bin:$PATH"
@@ -3064,7 +3066,9 @@ jobs:
             # build vcpkg helper executable with gcc-8 for arm-linux but use prebuilt one on x64-linux
             if [ "${{ matrix.job.vcpkg-triplet }}" = "arm-linux" ]; then
               git reset --hard ${{ env.ARMV7_VCPKG_COMMIT_ID }}
-              CC=/usr/bin/gcc-8 CXX=/usr/bin/g++-8 sh bootstrap-vcpkg.sh -disableMetrics
+              grep -q -- '-DVCPKG_DEVELOPMENT_WARNINGS=OFF' scripts/bootstrap.sh
+              sed -i 's/-DVCPKG_DEVELOPMENT_WARNINGS=OFF/-DVCPKG_DEVELOPMENT_WARNINGS=OFF -DBUILD_TESTING=OFF/' scripts/bootstrap.sh
+              time env VCPKG_MAX_CONCURRENCY=4 CC=/usr/bin/gcc-8 CXX=/usr/bin/g++-8 sh bootstrap-vcpkg.sh -disableMetrics
             else
               git reset --hard ${{ env.VCPKG_COMMIT_ID }}
               sh bootstrap-vcpkg.sh -disableMetrics

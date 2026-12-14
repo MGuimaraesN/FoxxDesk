@@ -2671,7 +2671,7 @@ class _AboutState extends State<_About> {
                   ).marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://mgnsystems.xyz');
+                    launchUrlString('https://desk.foxxs.site');
                   },
                   child: Text(
                     translate('Website'),

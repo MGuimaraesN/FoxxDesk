@@ -3,7 +3,7 @@ Version:    1.5.5
 Release:    0
 Summary:    FoxxDesk remote desktop and support client
 License:    AGPL-3.0-only
-URL:        https://mgnsystems.xyz
+URL:        https://desk.foxxs.site
 Vendor:     MGN Systems <mateus@mguimaraesn.dev>
 Requires:   gtk3 libxcb1 libXfixes3 alsa-utils libXtst6 libva2 gstreamer-plugins-base gstreamer-plugin-pipewire
 Recommends: libayatana-appindicator3-1 xdotool libdrm.so.2()(64bit) libEGL.so.1()(64bit) libGLESv2.so.2()(64bit)

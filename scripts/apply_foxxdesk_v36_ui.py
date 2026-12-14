@@ -5,7 +5,7 @@ import re
 import tomllib
 from pathlib import Path
 
-SITE = 'https://mgnsystems.xyz'
+SITE = 'https://desk.foxxs.site'
 TRANSLATION = re.compile(r'(\(\s*"(?:powered_by_me|About RustDesk)"\s*,\s*")((?:[^"\\]|\\.)*)("\s*\))')
 PATHS = ('flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart', 'flutter/lib/mobile/pages/settings_page.dart', 'src/ui/index.tis')
 
@@ -26,7 +26,7 @@ def patch_ui(rel, s):
         s = s.replace("launchUrlString('https://rustdesk.com');", f"launchUrlString('{SITE}');")
         s = re.sub(r'(Copyright © \$\{DateTime\.now\(\)\.toString\(\)\.substring\(0, 4\)\} )Purslane(?: Tech Pte\.)? Ltd\.', r'\1MGN Systems (FoxxDesk modifications)', s)
     elif rel == PATHS[2]:
-        s = s.replace("const url = 'https://rustdesk.com/';", f"const url = '{SITE}/';").replace("Text('rustdesk.com',", "Text('mgnsystems.xyz',")
+        s = s.replace("const url = 'https://rustdesk.com/';", f"const url = '{SITE}/';").replace("Text('rustdesk.com',", "Text('desk.foxxs.site',")
     elif rel == PATHS[3]:
         s = s.replace("url='https://rustdesk.com'>", f"url='{SITE}'>")
         s = re.sub(r'(event click \$\(#powered-by\)\s*\{\s*handler\.open_url\(")https://rustdesk\.com/?("\);)', lambda m:m[1]+SITE+m[2], s)

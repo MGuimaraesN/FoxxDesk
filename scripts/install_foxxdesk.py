@@ -36,7 +36,7 @@ def install(root: Path, args: argparse.Namespace) -> int:
             if value is not None:
                 opts.extend(['--' + key.replace('_', '-'), value])
         if args.homepage is None:
-            opts.extend(['--homepage','https://mgnsystems.xyz'])
+            opts.extend(['--homepage','https://desk.foxxs.site'])
         if args.dry_run:
             opts.append('--skip-hbb-common-download')
         # Remove a stale report from consideration without deleting the user's report.

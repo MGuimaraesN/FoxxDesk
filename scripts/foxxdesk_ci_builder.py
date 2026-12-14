@@ -14,7 +14,7 @@ import time
 SCHEMA = 'foxxdesk-builder-v1'
 BASES = {('x86_64','ubuntu18.04'): ('linux/amd64','amd64/ubuntu:18.04'),
          ('aarch64','ubuntu18.04'): ('linux/arm64','arm64v8/ubuntu:18.04'),
-         ('armv7','ubuntu18.04-rustdesk'): ('linux/arm/v7','kingtous/rustdesk-build-env-arm:latest')}
+         ('armv7','ubuntu18.04-rustdesk'): ('linux/arm/v7','kingtous/rustdesk-build-env-arm@sha256:01f9eae4383c109e3645c7afd670380bb964c26620868306ba2d68813b1a50bc')}
 
 
 def call(*args, capture=False, check=True, env=None):
@@ -153,7 +153,7 @@ def main():
                         validate(ref,platform,key,kind)
                         hit=True; local=ref
         if not hit:
-            call('docker','buildx','build','--load','--platform',platform,'--no-cache','--label','org.foxxdesk.builder.key='+key,'--label','org.opencontainers.image.source=https://github.com/'+e['GITHUB_REPOSITORY'],'--tag',local,str(ctx))
+            call('docker','buildx','build','--load','--platform',platform,'--no-cache','--progress=plain','--label','org.foxxdesk.builder.key='+key,'--label','org.opencontainers.image.source=https://github.com/'+e['GITHUB_REPOSITORY'],'--tag',local,str(ctx))
             validate(local,platform,key,kind)
             if smart:
                 call('docker','tag',local,ref); call('docker','push',ref); local=ref

@@ -22,7 +22,7 @@
     <color type="primary" scheme_preference="light">#fbe8dd</color>
     <color type="primary" scheme_preference="dark">#e7642b</color>
   </branding>
-  <url type="homepage">https://github.com/MGuimaraesN/FoxxDesk</url>
+  <url type="homepage">https://desk.foxxs.site</url>
   <url type="bugtracker">https://github.com/MGuimaraesN/FoxxDesk/issues</url>
   <url type="help">https://github.com/MGuimaraesN/FoxxDesk/blob/main/SUPPORT.md</url>
   <url type="vcs-browser">https://github.com/MGuimaraesN/FoxxDesk</url>

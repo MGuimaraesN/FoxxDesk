@@ -38,7 +38,7 @@ class SettingsPage extends StatefulWidget implements PageShape {
   State<SettingsPage> createState() => _SettingsState();
 }
 
-const url = 'https://mgnsystems.xyz/';
+const url = 'https://desk.foxxs.site/';
 
 enum KeepScreenOn {
   never,
@@ -1066,7 +1066,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 title: Text('${translate('Version')}: $version'),
                 value: Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text('mgnsystems.xyz',
+                  child: Text('desk.foxxs.site',
                       style: TextStyle(
                         decoration: TextDecoration.underline,
                       )),
@@ -1212,12 +1212,12 @@ void showAbout(OverlayDialogManager dialogManager) {
         Text('Version: $version'),
         InkWell(
             onTap: () async {
-              const url = 'https://mgnsystems.xyz/';
+              const url = 'https://desk.foxxs.site/';
               await launchUrl(Uri.parse(url));
             },
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('mgnsystems.xyz',
+              child: Text('desk.foxxs.site',
                   style: TextStyle(
                     decoration: TextDecoration.underline,
                   )),
