@@ -140,7 +140,7 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
     if len(arches) > 1 and arches != set(ABI_ARCH.values()):
         raise InspectionError("Universal APK ABI set is incomplete")
     signer = tool(str(aapt.with_name("apksigner")), "verify", "--print-certs", str(path)).decode()
-    report["assinatura"] = PENDING if "CN=Android Debug" in signer else PASS
+    report["assinatura"] = PENDING if re.search(r"CN=Android Debug", signer, re.I) else PASS
     report["certificados_sha256"] = re.findall(r"certificate SHA-256 digest: (\S+)", signer)
     return "universal" if len(arches) > 1 else arches.pop(), fields.get("versionName", "")
 
