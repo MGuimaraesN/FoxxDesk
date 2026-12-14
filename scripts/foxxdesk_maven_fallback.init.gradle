@@ -1,4 +1,4 @@
-// Loaded only for a retry after HTTP 429, with a verified local manifest.
+// The build wrapper verifies the local manifest before loading this file.
 import groovy.json.JsonSlurper
 import org.gradle.api.artifacts.dsl.RepositoryHandler
 
@@ -17,7 +17,6 @@ def install = { RepositoryHandler repos ->
     repos.remove(repo)
     repos.addFirst(repo)
 }
-gradle.beforeProject { p ->
-    install(p.buildscript.repositories)
-    install(p.repositories)
+gradle.settingsEvaluated { settings ->
+    install(settings.dependencyResolutionManagement.repositories)
 }

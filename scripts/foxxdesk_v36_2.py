@@ -28,8 +28,8 @@ def patch_workflow(s):
             old=r'(?m)^(\s*)flutter build apk(?=\s)'
             new=r'(?m)^\s*python3 \.\./scripts/foxxdesk_gradle_retry\.py flutter build apk(?=\s)'
             if len(re.findall(old,b))+len(re.findall(new,b))!=expected: raise ValueError('Unexpected APK commands in '+name)
-            if CACHE.strip() not in b:
-                marker=re.search(r'^      - name: Build (?:rustdesk|foxxdesk)\s*\n(?=        shell: bash\n        env:\n          JAVA_HOME:)',b,re.M|re.I)
+            if CACHE.strip() not in b and '      - name: Restore Gradle dependencies\n' not in b:
+                marker=re.search(r'^      - name: Build (?:rustdesk|foxxdesk(?: APK)?)\s*\n(?=        shell: bash\n        env:\n)',b,re.M|re.I)
                 if not marker: raise ValueError('Android build step not found: '+name)
                 b=b[:marker.start()]+CACHE+b[marker.start():]
             b=re.sub(old,lambda m:m[1]+'python3 ../scripts/foxxdesk_gradle_retry.py flutter build apk',b)

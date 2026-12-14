@@ -21,17 +21,24 @@ def execute(command,env):
 def run(command, delays=(60,120), dest=DEST):
     env=os.environ.copy();home=Path(env.get('GRADLE_USER_HOME',str(Path.home()/'.gradle')))
     init=None
+
+    def configure_local_repository():
+        verify(dest)
+        directory=home/'init.d';directory.mkdir(parents=True,exist_ok=True)
+        init_script=directory/f'foxxdesk-fallback-{os.getpid()}.gradle'
+        shutil.copyfile(Path(__file__).with_name('foxxdesk_maven_fallback.init.gradle'),init_script)
+        env['FOXXDESK_MAVEN_FALLBACK']=str(dest.resolve())
+        print('Verified local Maven fallback enabled.',flush=True)
+        return init_script
+
     try:
+        if env.get('FOXXDESK_USE_LOCAL_MAVEN') == '1':
+            init=configure_local_repository()
         for attempt in range(len(delays)+1):
             status,limited=execute(command,env)
             if status==0 or not limited or attempt==len(delays):return status
-            if attempt==0 and dest.exists():
-                verify(dest) # fail closed on corrupted or incomplete checked-in files
-                directory=home/'init.d';directory.mkdir(parents=True,exist_ok=True)
-                init=directory/f'foxxdesk-fallback-{os.getpid()}.gradle'
-                shutil.copyfile(Path(__file__).with_name('foxxdesk_maven_fallback.init.gradle'),init)
-                env['FOXXDESK_MAVEN_FALLBACK']=str(dest.resolve())
-                print('Verified local Maven fallback enabled for retry.',flush=True)
+            if init is None and dest.exists():
+                init=configure_local_repository()
             print(f'Maven HTTP 429: retry {attempt+1}/{len(delays)} after {delays[attempt]}s',flush=True)
             time.sleep(delays[attempt])
     finally:
