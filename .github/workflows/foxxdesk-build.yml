@@ -145,6 +145,7 @@ jobs:
       targets: ${{ inputs.targets }}
       smart-cache: ${{ inputs.smart_cache }}
       publish-release: ${{ inputs.publish_release }}
+      collect-packages: ${{ inputs.upload_artifact }}
       draft-release: ${{ inputs.publish_release }}
 
   complete-draft:

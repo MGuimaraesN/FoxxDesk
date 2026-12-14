@@ -22,6 +22,9 @@ on:
       publish-release:
         type: boolean
         default: false
+      collect-packages:
+        type: boolean
+        default: false
       draft-release:
         type: boolean
         default: false
@@ -640,6 +643,16 @@ jobs:
           path: ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      - name: Upload windows-flutter-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-windows-flutter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./SignOutput/foxxdesk-*.msi
+            ./SignOutput/foxxdesk-*.exe
+
       - name: Publish Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
@@ -871,6 +884,15 @@ jobs:
           path: ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
           if-no-files-found: error
 
+      - name: Upload windows-sciter-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-windows-sciter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./SignOutput/foxxdesk-*.exe
+
       - name: Publish Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
@@ -975,6 +997,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: liblibrustdesk.a
+          if-no-files-found: error
           path: target/aarch64-apple-ios/release/liblibrustdesk.a
 
       - name: Get Flutter packages (lockfile enforced)
@@ -1307,6 +1330,15 @@ jobs:
           name: macos-${{ matrix.job.arch }}-dmg
           path: ./foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
           if-no-files-found: error
+
+      - name: Upload macos-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-macos-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk*-${{ matrix.job.arch }}.dmg
 
       - name: Publish DMG package
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
@@ -1866,6 +1898,15 @@ jobs:
           name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload android-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+
       - name: Publish signed apk package
         if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
@@ -1876,6 +1917,15 @@ jobs:
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+
+      - name: Upload android-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            signed-apk/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
 
       - name: Publish unsigned apk package
         if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
@@ -2075,6 +2125,15 @@ jobs:
           name: foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload android-universal package for audit
+        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-universal
+          if-no-files-found: error
+          path: |
+            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+
       - name: Publish signed apk package
         if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
@@ -2085,6 +2144,15 @@ jobs:
           tag_name: ${{ env.TAG_NAME }}
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+
+      - name: Upload android-universal package for audit
+        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-universal
+          if-no-files-found: error
+          path: |
+            signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
 
       - name: Publish unsigned apk package
         if: ${{ inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
@@ -2527,6 +2595,16 @@ jobs:
           fi
         shell: bash
 
+      - name: Upload linux-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk-*.deb
+            foxxdesk-*.rpm
+
       - name: Publish debian/rpm package
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
@@ -2586,6 +2664,15 @@ jobs:
             fi
           done
         shell: bash
+
+      - name: Upload linux-${{ matrix.job.arch }}-arch package for audit
+        if: ${{ inputs.collect-packages && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-${{ matrix.job.arch }}-arch
+          if-no-files-found: error
+          path: |
+            res/foxxdesk-${{ env.VERSION }}*.zst
 
       - name: Publish archlinux package
         if: ${{ inputs.publish-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
@@ -2876,6 +2963,15 @@ jobs:
             echo "::error::$deb links libvpx or libaom dynamically"
             exit 1
           fi
+
+      - name: Upload linux-riscv64 package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-riscv64
+          if-no-files-found: error
+          path: |
+            ${{ env.DEB }}
 
       - name: Publish debian package
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
@@ -3202,6 +3298,15 @@ jobs:
               cp "$name" "${name%%.deb}-${{ matrix.job.arch }}-sciter.deb"
           done
 
+      - name: Upload linux-sciter-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-sciter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+
       - name: Publish debian package
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
@@ -3264,6 +3369,15 @@ jobs:
           ./build-apprun.sh ${{ matrix.job.arch }}
           sudo appimage-builder --skip-tests --recipe ./AppImageBuilder-${{ matrix.job.arch }}.yml
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-${{ matrix.job.arch }}
+
+      - name: Upload appimage-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-appimage-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./appimage/foxxdesk-${{ env.VERSION }}-*.AppImage
 
       - name: Publish appimage package
         if: ${{ inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
@@ -3362,6 +3476,15 @@ jobs:
             git -C shared-modules checkout 34add58f536223b780a3c9f077980cdaa51fc81f || exit 1
             flatpak-builder --user --install-deps-from=flathub -y --force-clean --repo=repo ./build ./foxxdesk.json
             flatpak build-bundle ./repo foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak com.foxxdesk.client
+
+      - name: Upload flatpak-${{ matrix.job.arch }}${{ matrix.job.suffix }} package for audit
+        if: ${{ inputs.collect-packages }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-flatpak-${{ matrix.job.arch }}${{ matrix.job.suffix }}
+          if-no-files-found: error
+          path: |
+            flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
 
       - name: Publish flatpak package
         if: ${{ inputs.publish-release }}
