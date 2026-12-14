@@ -11,7 +11,7 @@
 | RustDesk 1.5.4 | `244a2dc3e66453747902824b618f5a73dfd17d80` |
 | RustDesk 1.5.5 | `c8fcee54fa301850cbe22190e0c2dc38ba4f67bf` |
 | ZIP fornecido | SHA-256 `3ce62846fe090cb50dc879cd5e89e4429a873a3b18a7d706df718d8c038aa04e`. CRC válido e todos os 1.134 arquivos conferidos byte a byte com o tag |
-| hbb_common | Mesmo gitlink upstream nas duas versões, `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`. Foi validado e preservado o commit filho do fork `cf7d62dbf7d61913f93cb63d599d844f2991fb2d` |
+| hbb_common | Mesmo gitlink upstream nas duas versões, `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`. O fork da 1.5.5 usa `0287ec44cb5be2771f418e095d796f1e55db4ce8` com origem no mesmo gitlink |
 | Branch de trabalho | [upgrade/foxxdesk-1.5.5](https://github.com/MGuimaraesN/FoxxDesk/tree/upgrade/foxxdesk-1.5.5), criada em worktree separado |
 | Versões | Cargo e empacotador 1.5.5, Flutter 1.5.5+73. As versões de compiladores e dependências nativas estão na [matriz](COMPATIBILITY-1.5.5.md) |
 
@@ -35,7 +35,7 @@ Os caches de builders seguem a arquitetura, o recipe resolvido, as dependências
 
 ## Rebrand e superfície de regressão
 
-O modo 1.5.5 do script principal usa [foxxdesk.toml](../foxxdesk.toml) e calcula o delta de uma revisão FoxxDesk commitada em relação ao commit upstream autenticado pela tag. Apliquei a transformação a uma extração limpa do ZIP, incluindo o submódulo fixado, e confirmei zero mudanças na segunda execução. O modo antigo continua disponível para 1.5.4. A estratégia evita repetir as substituições globais, downloads implícitos, sobrescritas e vários overrides do script histórico na versão nova. Os testes verificam os metadados e a string `powered_by_me` de todas as tabelas de tradução. Fixes de apresentação limitam-se a textos, ícones e metadados, incluindo o bundle Apple e os atalhos e pacotes Linux.
+O modo 1.5.5 do script principal usa [foxxdesk.toml](../foxxdesk.toml) e calcula o delta de uma revisão FoxxDesk commitada em relação ao commit upstream autenticado pela tag. Apliquei a transformação a uma extração limpa do ZIP, incluindo o submódulo fixado, e confirmei zero mudanças na segunda execução. As ferramentas históricas da 1.5.4 estão na sua branch de manutenção. O [guia 1.5.5](REBRANDING.md) documenta a aplicação dos dois componentes. A estratégia evita repetir as substituições globais, downloads implícitos, sobrescritas e vários overrides do script histórico na versão nova. Os testes verificam os metadados e a string `powered_by_me` de todas as tabelas de tradução. Fixes de apresentação limitam-se a textos, ícones e metadados, incluindo o bundle Apple e os atalhos e pacotes Linux.
 
 | Caminho existente alterado | Comportamento e necessidade |
 | --- | --- |
@@ -44,7 +44,7 @@ O modo 1.5.5 do script principal usa [foxxdesk.toml](../foxxdesk.toml) e calcula
 | `Cargo.toml`, `Cargo.lock`, `libs/portable/Cargo.toml`, `flutter/pubspec.yaml`, `flutter/android`, `flutter/ios`, `flutter/macos` | Fontes de versão ou identidade que alimentam os executáveis e pacotes nativos. |
 | `build.py`, `res/PKGBUILD`, `res/rpm*.spec`, `appimage/AppImageBuilder-*.yml`, `flatpak` | Versões e site nos formatos Linux. Esses arquivos alimentam a identidade e atualização do pacote no sistema. |
 | `.github/workflows/{foxxdesk-build,flutter-build,quality,playground}.yml`, `scripts/foxxdesk_ci_builder.py` e scripts Gradle | Execução dos alvos, cache, repositório Maven, inspeção e coleta. As mudanças mantêm todos os alvos existentes. |
-| `scripts/{apply_foxxdesk_rebrand,install_foxxdesk,apply_foxxdesk_v36_ui,foxxdesk_v36_2}.py` | Entrada de rebrand existente, com compatibilidade histórica e aplicação da revisão específica na 1.5.5. |
+| `scripts/{apply_foxxdesk_rebrand,foxxdesk_identity,install_foxxdesk}.py` | Entrada do rebrand 1.5.5, com validação das duas fontes a partir de revisões fixadas. |
 | READMEs, arquivos de governança, guias e `site/` | Preservam a preparação open source e documentam a nova versão, evidências, suporte e website. |
 
 ## Testes e evidências locais

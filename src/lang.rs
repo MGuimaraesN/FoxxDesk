@@ -266,16 +266,19 @@ pub fn translate_locale(name: String, locale: &str) -> String {
         _ => en::T.deref(),
     };
     let (name, placeholder_value) = extract_placeholder(&name);
+    let upstream_server =
+        name.starts_with("upgrade_rustdesk_server_pro") || name == "server-oss-not-support-tip";
     let replace = |s: &&str| {
-        let mut s = s.to_string();
+        let mut s = if upstream_server {
+            s.replace("FoxxDesk", "RustDesk")
+        } else {
+            s.to_string()
+        };
         if let Some(value) = placeholder_value.as_ref() {
             s = s.replace("{}", &value);
         }
         if !crate::is_rustdesk() {
-            if s.contains("RustDesk")
-                && !name.starts_with("upgrade_rustdesk_server_pro")
-                && name != "powered_by_me"
-            {
+            if s.contains("RustDesk") && !upstream_server && name != "powered_by_me" {
                 let app_name = crate::get_app_name();
                 if !app_name.contains("RustDesk") {
                     s = s.replace("RustDesk", &app_name);
@@ -335,6 +338,16 @@ fn extract_placeholder(input: &str) -> (String, Option<String>) {
 }
 
 mod test {
+    #[test]
+    fn server_help_keeps_the_upstream_product_names() {
+        use super::translate_locale;
+
+        let pro = translate_locale("upgrade_rustdesk_server_pro_to_{1.2.3}_tip".into(), "en-US");
+        let oss = translate_locale("server-oss-not-support-tip".into(), "en-US");
+        assert!(pro.contains("RustDesk Server Pro") && pro.contains("1.2.3"));
+        assert!(oss.contains("RustDesk"));
+    }
+
     #[test]
     fn test_extract_placeholders() {
         use super::extract_placeholder as f;

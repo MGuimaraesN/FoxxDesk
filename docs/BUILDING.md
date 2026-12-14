@@ -49,7 +49,7 @@ Install the signing test dependencies in a Python 3.12 virtual environment. The 
 
 ## Versioned rebrand
 
-The project identity and pinned source revisions are in [foxxdesk.toml](../foxxdesk.toml). Run `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run` on a FoxxDesk checkout to check the release metadata and institutional string in every locale. Python 3.11 or newer is required.
+The project identity and pinned source revisions are in [foxxdesk.toml](../foxxdesk.toml). Run `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run` on a FoxxDesk checkout to check both components and the institutional string in every locale. Python 3.11 or newer is required. For an upstream ZIP, follow the [rebrand runbook](REBRANDING.md).
 
 To apply 1.5.5 to a separate upstream checkout or ZIP extraction, run the script from a committed FoxxDesk 1.5.5 checkout and pass the upstream directory in `--target`. First use `--dry-run`. Then use `--apply --yes` after reviewing the listed files. The patch is computed from the exact upstream commit to the reviewed FoxxDesk commit. The script checks the entire patch before applying it and brings in the pinned FoxxDesk submodule contents. For a Git target, include the updated gitlink when committing the changes. The legacy 1.5.4 installer remains available for that version.
 

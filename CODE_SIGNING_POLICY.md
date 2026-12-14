@@ -20,6 +20,8 @@ The assigned roles currently have one maintainer. MFA is required on both GitHub
 4. Verify Authenticode, certificate identity, trusted chain and timestamp on Windows. Verify the resulting metadata and calculate SHA-256 from the signed bytes. Bind reports and test evidence to the exact package digest.
 5. Publish the exact Corresponding Source, audited assets, SBOM, SHA-256 manifest and release notes after human approval.
 
+The parent Git tree pins the reviewed `hbb_common` source. The release audit records both the RustDesk base and the FoxxDesk fork revision. Review the submodule delta with the client and build definitions before approving signed artifacts. [Source verification](docs/REBRANDING.md)
+
 On Windows, run `Get-AuthenticodeSignature -LiteralPath .\foxxdesk-package.exe` and check the reported publisher against the release notes. Compare the file hash with `Get-FileHash -Algorithm SHA256 -LiteralPath .\foxxdesk-package.exe`. An Authenticode signature helps establish provenance and integrity. Windows may still show reputation warnings.
 
 ## Incident response

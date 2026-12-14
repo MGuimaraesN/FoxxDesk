@@ -1,34 +1,37 @@
 # FoxxDesk privacy policy
 
-[Português (Brasil)](PRIVACY.pt-BR.md) · [Public policy](https://desk.foxxs.site/privacy/)
+[Português (Brasil)](PRIVACY.pt-BR.md) · [Website edition](https://desk.foxxs.site/privacy/)
 
-Policy revision dated 14 December 2026. This notice describes the FoxxDesk 1.5.5 validation source. The effective date for public distribution will be recorded when MGN Systems publishes this policy.
+Revision drafted on 14 December 2026 for FoxxDesk 1.5.5. MGN Systems will record the effective date when it publishes the policy.
 
-MGN Systems maintains FoxxDesk. The operators of the ID, relay, API and web hosting services determine how they handle data received by those services. An organization that manages a device or provides remote support may also process personal data. Ask that organization which services it uses and how long it retains the data.
+## Connection data
 
-| Data and purpose | Destination and responsibility | Retention and choices |
-| --- | --- | --- |
-| The ID service can see the source IP address. Registration can include the FoxxDesk device ID, a device UUID or machine identifier, the device public key and protocol state. Connection setup can exchange IP addresses, ports, peer IDs and network capabilities. | The configured ID service and, for connection setup, the other participant and any selected relay. The fixed submodule used by this branch supplies `foxxdesk.mguimaraesn.dev` as the default ID and relay host. The code also contains the RustDesk public fallback `rs-ny.rustdesk.com` if no higher-priority ID server is set. | Server-side retention for the built-in FoxxDesk endpoint has yet to be confirmed. An operator can set compatible ID and relay servers and their public key before connecting. Starting the client can contact ID infrastructure before a remote session is established. |
-| Session data may include screen images, sound, keyboard and pointer events, clipboard, files, chat, printing and terminal activity, according to the platform and permissions. | Direct sessions exchange data with the other device. Relayed sessions send traffic through the configured or negotiated relay. The peer can retain data that it receives. | Review session permissions and disable sharing features you do not need. Local recording, when enabled, writes files to the selected recording folder. The software does not establish a general retention period for peers or relays. |
-| Managed services can receive heartbeat and inventory data, including ID, UUID, OS and client version, hostname, username, CPU and memory. Connection and file-audit events can include peer IDs, paths, filenames and activity. Managed deployments can enable recording uploads. | Requests are made to an explicit API endpoint or an API derived from custom ID settings. The public `admin.rustdesk.com` fallback can be used for supported account features. The heartbeat and audit paths skip endpoints recognized as RustDesk public services. A recording upload goes to the configured compatible API when that managed feature is enabled. | The service operator determines retention and access. Consult it before enabling managed features. The installer does not yet provide a persistent switch controlling all transmissions to built-in services. |
-| Device settings, peer history, IDs, keys, saved-password or account state, connection logs and local recordings can be kept on the device. Sign-in can send account details, credentials or authentication tokens to the configured provider. | Local files and OS storage, plus the API or identity provider used for sign-in. Support receives information you choose to provide. | Local records are subject to application rotation where implemented and to user or administrator deletion and backups. Disabling a saved credential or uninstalling does not guarantee removal of retained files. Remove credentials, tokens, addresses, IDs and private content before sharing logs. Review your identity provider's policy before signing in. |
-| The built-in updater in this revision does not query an update service. Opening the release link, documentation or downloads sends a normal web request. The site source includes no analytics script or cookie-setting code. | The provider for the selected link, for example GitHub Releases. DNS and website hosting providers may handle IP addresses and request metadata. | Provider retention applies. If the site is hosted on GitHub Pages, see the GitHub privacy statement. The DNS zone used for the planned site is served by Cloudflare. |
-| This source audit found dormant Firebase references in Flutter comments. The current Android source and dependency declarations do not configure Firebase Analytics or Crashlytics. | No active Firebase telemetry destination was identified in the code audited. | Inspection of the final packages and first-launch network traffic remains part of release validation. |
+The ID server can see your source IP and receive a device ID, device UUID or machine identifier, public key and protocol state. Session negotiation can exchange peer IDs, IP addresses, ports and network capabilities. The FoxxDesk submodule defaults to `foxxdesk.mguimaraesn.dev` for ID and relay. RustDesk's `rs-ny.rustdesk.com` is a fallback when the client lacks a higher-priority ID server. FoxxDesk can contact infrastructure on startup, before a remote session begins.
 
-Read the policies for services you actually use. [RustDesk public services](https://rustdesk.com/privacy/) · [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Cloudflare](https://www.cloudflare.com/privacypolicy/).
+Direct sessions exchange traffic with the peer. A relayed session travels through the configured or negotiated relay. Depending on the platform and permissions, a session can carry the screen, input, audio, clipboard, files, chat, printing or terminal activity. A connected peer can retain received data. Review the permissions and ask the organization providing the session about its practices.
 
-Some Windows packages include the Amyuni USB Mobile Monitor virtual display component. Its bundled notice says use may prompt an advertising page. Which path triggers that behavior, its destination and the data it receives have yet to be verified for FoxxDesk. Consult the [driver package and notice](https://github.com/rustdesk-org/rdev/releases/tag/usbmmidd_v2).
+## Configuration, accounts and local records
 
-## Installation and controls
+Operators can choose compatible ID and relay services and their public key with the [self-hosting guide](docs/SELF-HOSTING.md). The Windows MSI can defer startup. That option postpones the first launch. The configured connection settings apply when FoxxDesk starts later.
 
-The Windows installers display a privacy notice. The MSI offers a choice to defer starting the application and service. This setting delays startup. When FoxxDesk later runs, the network settings still determine which services it uses. Install only on devices where you have permission. For a managed or self-hosted deployment, ask the operator for the ID server, relay server and public key, and see the [self-hosting guide](docs/SELF-HOSTING.md).
+Managed APIs can receive device and account data, OS and app versions, hostname, username, CPU, memory and audit events, such as peer IDs and file names or paths. Managed deployments with recording upload enabled can send recordings to their configured API. Account features may use a configured identity provider or the RustDesk public account API. Authentication credentials and tokens go to the service used for sign-in.
 
-## Privacy rights and contact
+The device can retain settings, history, IDs, keys, saved-credential or account state, logs and local recordings. Local retention depends on rotation, deletion and backups. Uninstalling can leave user data. Remove sensitive data before sharing logs. Operators determine access and retention on their servers. Retention and operator responsibilities for the default FoxxDesk endpoint have yet to be confirmed.
 
-Subject to applicable law and its exceptions, rights may include access, correction, deletion, restriction, objection or portability. Direct requests about server data to the operator of that server and requests about your organization's sessions to that organization. For issues with FoxxDesk's privacy behavior, the [project support page](SUPPORT.md) lists available public channels and [private vulnerability reporting](SECURITY.md) handles security vulnerabilities. A dedicated non-public contact for privacy rights requests is pending. Keep personal information out of public issues and discussions.
+## Updates, website and other providers
 
-Applicable legislation includes the [Brazilian General Data Protection Law (LGPD)](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm) and [Regulation (EU) 2016/679 (GDPR)](https://eur-lex.europa.eu/eli/reg/2016/679/oj). The actual operator must confirm its role, lawful basis, international transfers, retention and contact for its service.
+The software updater in this revision makes no automatic version request. Opening downloads, Help or documentation sends a web request to the selected host. The static website contains no analytics scripts or cookie-setting code. Hosting and DNS providers can process connection metadata under their own policies.
 
-## History
+The reviewed client source has no active Firebase Analytics or Crashlytics configuration. Final packages and first-run traffic still need verification. The optional Amyuni virtual display component in some Windows packages carries a notice about possible advertising pages. The behavior and destinations require validation in FoxxDesk. [Amyuni component notice](https://github.com/rustdesk-org/rdev/releases/tag/usbmmidd_v2)
 
-- 14 December 2026. First policy revision for the FoxxDesk 1.5.5 source and static website. The [technical inventory](docs/signpath/PRIVACY_AUDIT.md) records the scope and outstanding verifications.
+Read the policy for each service you use. [RustDesk](https://rustdesk.com/privacy/) · [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) · [Cloudflare](https://www.cloudflare.com/privacypolicy/)
+
+## Rights and contact
+
+MGN Systems maintains the software. For server data, contact the service operator. For an organization-managed session, contact the organization responsible. Applicable rights may include access, correction, deletion, restriction, objection or portability. The responsible operator should confirm its role, lawful basis, international transfers, retention and private contact. [LGPD](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm) · [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/)
+
+Project questions can go to [support](SUPPORT.md). Use [private reporting](SECURITY.md) for vulnerabilities. A dedicated private contact for FoxxDesk privacy requests is pending. Keep personal data out of public project channels.
+
+## Revision history
+
+- 14 December 2026. Policy for the 1.5.5 validation sources, including the `hbb_common` connection and help settings. See the [technical inventory](docs/signpath/PRIVACY_AUDIT.md).

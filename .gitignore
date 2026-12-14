@@ -66,6 +66,7 @@ flutter/*.sh
 
 # FoxxDesk temporary files
 .rebrand_backup/
+/rustdesk-*.zip
 .icon_asset_backup/
 rebrand_report.md
 icon_assets_report.md

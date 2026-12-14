@@ -6,7 +6,7 @@
 - Inspect `git log --left-right` and the diff against the selected RustDesk revision. Separate protocol or security updates from branding and distribution changes. Keep a running record in [AUTHORS.md](../AUTHORS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - Inspect the precise submodule commit range. Verify the gitlink can be checked out using the public URL in `.gitmodules`. Run Rust and Flutter tests, Android packaging checks and platform smoke tests on the resulting branch.
 - Submit generally useful fixes against the relevant RustDesk upstream branch with its contribution workflow. Review upstream advisories and tracked dependency changes on each sync.
-- For the 1.5.5 rebrand, dry-run with `python3 scripts/apply_foxxdesk_rebrand.py --target /path/to/rustdesk-1.5.5 --dry-run`. The default delta comes from the reviewed commit in [foxxdesk.toml](../foxxdesk.toml). To reproduce a different reviewed FoxxDesk commit, supply its full SHA with `--source-revision`. Use the fixed submodule gitlink from that commit when building. The branch hint in `.gitmodules` is historical and does not set the revision used by `git submodule update --init --recursive`.
+- Follow the [rebrand and submodule runbook](REBRANDING.md) to prepare the client and the pinned hbb_common using a verified upstream ZIP or Git checkout.
 
 ## Release process
 

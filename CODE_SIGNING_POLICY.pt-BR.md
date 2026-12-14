@@ -20,6 +20,8 @@ Uma pessoa assume os papéis atualmente. A política exige MFA no GitHub e na Si
 4. Verificar Authenticode, identidade do certificado, cadeia de confiança e timestamp no Windows. Inspecionar os metadados e calcular SHA-256 a partir dos arquivos assinados. Vincular os relatórios e os testes ao hash do pacote.
 5. Após aprovação humana, disponibilizar o código-fonte correspondente, pacotes auditados, SBOM, manifesto SHA-256 e notas.
 
+A árvore Git do cliente fixa a revisão do `hbb_common`. A auditoria registra tanto a base RustDesk quanto o commit do fork FoxxDesk. Antes de aprovar os artefatos assinados, revise o delta do submódulo com o cliente e as definições de compilação. [Verificação de origem](docs/REBRANDING.md)
+
 No Windows, use `Get-AuthenticodeSignature -LiteralPath .\foxxdesk-pacote.exe` e confira a identidade do certificado nas notas da release. Compare o hash com `Get-FileHash -Algorithm SHA256 -LiteralPath .\foxxdesk-pacote.exe`. Uma assinatura Authenticode ajuda a verificar origem e integridade. O Windows ainda pode exibir alertas de reputação.
 
 ## Resposta a incidentes

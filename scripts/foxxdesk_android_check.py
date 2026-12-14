@@ -15,11 +15,6 @@ CLASSES = ('AudioRecordHandle', 'BootReceiver', 'DocumentDescriptors', 'Document
     'VolumeController', 'common')
 
 
-def fix_ignore(text):
-    # A bare name matches a directory at ANY depth, including Kotlin's namespace.
-    return re.sub(r'(?m)^foxxdesk(?=\r?$)', '/foxxdesk', text)
-
-
 def validate_source(rel, text):
     if rel == KOTLIN / 'ffi.kt':
         if not re.search(r'(?m)^package ffi\s*$', text) or not re.search(r'(?m)^import com\.foxxdesk\.RdClipboardManager\s*$', text):
@@ -36,28 +31,6 @@ def validate_source(rel, text):
 
 def expected_paths():
     return [KOTLIN/'ffi.kt', *(PACKAGE/(name+'.kt') for name in CLASSES)]
-
-
-def android_plan(root, recovery):
-    if (root/OLD_PACKAGE).exists():
-        raise ValueError('Legacy Android package still exists; migrate it before applying this hotfix.')
-    changes = {}
-    for rel in expected_paths():
-        p = root/rel
-        if p.is_file():
-            text = p.read_text(encoding='utf-8')
-            # The upstream package name is not the JNI namespace. Repair only the import in ffi.kt.
-            if rel == KOTLIN/'ffi.kt':
-                fixed = re.sub(r'(?m)^import com\.carriez\.flutter_hbb\.RdClipboardManager(?=\s*$)', 'import com.foxxdesk.RdClipboardManager', text)
-                if fixed != text: changes[p] = fixed
-                text = fixed
-        else:
-            candidate = recovery/rel.name
-            if not candidate.is_file(): raise ValueError(f'Missing {rel}; restore it from the same RustDesk 1.5.4 source.')
-            text = candidate.read_text(encoding='utf-8')
-            changes[p] = text
-        validate_source(rel,text)
-    return changes
 
 
 def check(root, require_tracked=False):

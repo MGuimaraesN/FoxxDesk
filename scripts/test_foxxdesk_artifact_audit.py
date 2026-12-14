@@ -1,11 +1,12 @@
 import struct
+import subprocess
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from foxxdesk_artifact_audit import audit, elf_arch, InspectionError, pe_arch
-from foxxdesk_identity import ROOT, read_profile, source_errors
+from foxxdesk_identity import ROOT, archive_matches_upstream, read_profile, source_errors
 
 
 class ArtifactAudit(unittest.TestCase):
@@ -36,3 +37,22 @@ class ArtifactAudit(unittest.TestCase):
     def test_official_identity_is_present_in_the_source_and_all_languages(self):
         identity, _ = read_profile()
         self.assertEqual(source_errors(ROOT, identity), [])
+
+    def test_archive_validation_checks_files_untouched_by_the_rebrand(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            upstream = root / "upstream"
+            extracted = root / "extracted"
+            for tree in (upstream, extracted):
+                tree.mkdir()
+                (tree / "README.md").write_text("Reviewed content\n")
+            subprocess.run(["git", "init", "-q", str(upstream)], check=True)
+            subprocess.run(["git", "-C", str(upstream), "add", "README.md"], check=True)
+            subprocess.run([
+                "git", "-C", str(upstream), "-c", "user.name=Test",
+                "-c", "user.email=test@example.invalid", "commit", "-qm", "Fixture",
+            ], check=True)
+            archive_matches_upstream(extracted, upstream, "HEAD")
+            (extracted / "README.md").write_text("Different content\n")
+            with self.assertRaisesRegex(ValueError, "differs from the verified RustDesk tag"):
+                archive_matches_upstream(extracted, upstream, "HEAD")
