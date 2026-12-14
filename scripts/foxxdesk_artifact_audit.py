@@ -26,6 +26,8 @@ NA = "NÃO APLICÁVEL"
 ELF_ARCH = {3: "x86", 40: "armv7", 62: "x86_64", 183: "aarch64", 243: "riscv64"}
 PE_ARCH = {0x14C: "x86", 0x8664: "x86_64", 0xAA64: "aarch64"}
 ABI_ARCH = {"armeabi-v7a": "armv7", "arm64-v8a": "aarch64", "x86_64": "x86_64"}
+# Flutter's split-per-ABI Gradle outputs add the ABI ordinal times 1000.
+APK_BUILD_OFFSETS = {"armv7": 1000, "aarch64": 2000, "x86_64": 4000, "universal": 0}
 PKG_ARCH = {"amd64": "x86_64", "armhf": "armv7", "arm64": "aarch64"}
 LEGITIMATE_MARKERS = {
     b"librustdesk": "Flutter/Rust ABI",
@@ -118,7 +120,7 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
     aapt = tools[-1]
     badging = tool(str(aapt), "dump", "badging", str(path)).decode(errors="replace")
     fields = dict(re.findall(r"([A-Za-z]+)='([^']*)'", next(line for line in badging.splitlines() if line.startswith("package:"))))
-    check_fields(fields, {"name": identity["android_id"], "versionCode": str(identity["android_build"])})
+    check_fields(fields, {"name": identity["android_id"]})
     label = re.search(r"^application-label:'([^']*)'", badging, re.M)
     if not label or label[1] != identity["name"]:
         raise InspectionError("APK default application label differs from FoxxDesk")
@@ -139,10 +141,14 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         raise InspectionError("APK has no FoxxDesk native library")
     if len(arches) > 1 and arches != set(ABI_ARCH.values()):
         raise InspectionError("Universal APK ABI set is incomplete")
+    arch = "universal" if len(arches) > 1 else arches.pop()
+    expected_code = identity["android_build"] + APK_BUILD_OFFSETS[arch]
+    check_fields(fields, {"versionCode": str(expected_code)})
+    report["version_code"] = expected_code
     signer = tool(str(aapt.with_name("apksigner")), "verify", "--print-certs", str(path)).decode()
     report["assinatura"] = PENDING if re.search(r"CN=Android Debug", signer, re.I) else PASS
     report["certificados_sha256"] = re.findall(r"certificate SHA-256 digest: (\S+)", signer)
-    return "universal" if len(arches) > 1 else arches.pop(), fields.get("versionName", "")
+    return arch, fields.get("versionName", "")
 
 
 def deb(path: Path, identity: dict, report: dict) -> tuple[str, str]:
@@ -258,7 +264,7 @@ def appimage(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         if file.read(4) != b"hsqs":
             raise InspectionError("AppImage has no SquashFS payload at the expected offset")
     base = ["unsquashfs", "-offset", str(offset), "-cat", str(path)]
-    desktop = tool(*base, f"{identity['slug']}.desktop")
+    desktop = tool(*base, f"usr/share/applications/{identity['slug']}.desktop")
     if f"Name={identity['name']}".encode() not in desktop:
         raise InspectionError("Unexpected AppImage desktop label")
     binary = tool(*base, f"usr/share/{identity['slug']}/{identity['slug']}")

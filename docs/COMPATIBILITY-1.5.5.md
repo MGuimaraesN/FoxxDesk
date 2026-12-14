@@ -1,6 +1,6 @@
 # Matriz de compatibilidade do FoxxDesk 1.5.5
 
-A comparação entre RustDesk 1.5.4 e 1.5.5 manteve o gitlink de `hbb_common`, o conjunto de dependências Cargo e Flutter e as versões de toolchain dos workflows. O cliente e o empacotador Rust passaram para 1.5.5. Flutter usa 1.5.5+73 e Android declara `versionCode=73`. O lockfile continua na versão 3, com `crossbeam-channel` 0.5.15.
+A comparação entre RustDesk 1.5.4 e 1.5.5 manteve o gitlink de `hbb_common`, o conjunto de dependências Cargo e Flutter e as versões de toolchain dos workflows. O cliente e o empacotador Rust passaram para 1.5.5. Flutter usa 1.5.5+73. O APK universal usa versionCode 73, e o Flutter gera 1073 no ARMv7, 2073 no ARM64 e 4073 no x86-64. Ao atualizar, escolha o mesmo tipo de APK para manter a ordem do versionCode e o mesmo certificado de assinatura. O lockfile continua na versão 3, com `crossbeam-channel` 0.5.15.
 
 | Alvo do CI | Arquitetura | Toolchain | Saída prevista |
 | --- | --- | --- | --- |

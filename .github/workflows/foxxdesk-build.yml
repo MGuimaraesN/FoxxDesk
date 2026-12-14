@@ -296,7 +296,13 @@ jobs:
           resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
           test "$resolved_sha" = "$GITHUB_SHA"
           jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' release-assets/foxxdesk.sbom.json > /dev/null
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* LICENCE CHANGELOG.md
+          documents=(LICENCE CHANGELOG.md)
+          version="${TAG#foxxdesk-}"
+          version="${version%%-*}"
+          for document in "docs/RELEASE-$version.md" "docs/COMPATIBILITY-$version.md" "docs/AUDITORIA-$version.md"; do
+            if [[ -f "$document" ]]; then documents+=("$document"); fi
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* "${documents[@]}"
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
             | python3 scripts/foxxdesk_release_checksums.py > release-assets/SHA256SUMS
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/SHA256SUMS
@@ -352,7 +358,7 @@ jobs:
           adb shell dumpsys package com.foxxdesk | grep -E 'versionCode=|versionName=' > evidence/version.txt
           read -r expected_version expected_code < <(python3 -c 'import tomllib; p = tomllib.load(open("foxxdesk.toml", "rb"))["identity"]; print(p["version"], p["android_build"])')
           grep -F "versionName=$expected_version" evidence/version.txt
-          grep -F "versionCode=$expected_code" evidence/version.txt
+          grep -F "versionCode=$((4000 + expected_code))" evidence/version.txt
           adb shell am start -W -n com.foxxdesk/.MainActivity | tee evidence/launch.txt
           grep -F 'Status: ok' evidence/launch.txt
           adb shell pidof com.foxxdesk
