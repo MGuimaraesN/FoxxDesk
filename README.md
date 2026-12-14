@@ -8,6 +8,8 @@
 
 [Português (Brasil)](README.pt-BR.md) · [Official website](https://desk.foxxs.site) · [Downloads](https://github.com/MGuimaraesN/FoxxDesk/releases) · [Quick start](docs/QUICKSTART.md) · [Support](SUPPORT.md)
 
+[Privacy policy](PRIVACY.md) · [Code signing policy](CODE_SIGNING_POLICY.md) · [Download page](https://desk.foxxs.site/download/)
+
 [![Version, including previews](https://img.shields.io/github/v/release/MGuimaraesN/FoxxDesk?include_prereleases&sort=date)](https://github.com/MGuimaraesN/FoxxDesk/releases)
 [![License](https://img.shields.io/github/license/MGuimaraesN/FoxxDesk)](LICENCE)
 [![Release asset downloads](https://img.shields.io/github/downloads/MGuimaraesN/FoxxDesk/total)](https://github.com/MGuimaraesN/FoxxDesk/releases)

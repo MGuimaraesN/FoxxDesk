@@ -92,7 +92,7 @@ def clean_submodule_revision(target: Path) -> str | None:
     return git(submodule, "rev-parse", "HEAD").decode().strip()
 
 
-def apply_reviewed_version(target: Path, apply: bool) -> int:
+def apply_reviewed_version(target: Path, apply: bool, source_revision: str | None = None) -> int:
     identity, profile = read_profile()
     with (target / "Cargo.toml").open("rb") as file:
         package = tomllib.load(file)["package"]
@@ -108,7 +108,10 @@ def apply_reviewed_version(target: Path, apply: bool) -> int:
     if package["name"] != "rustdesk":
         raise ValueError("Expected RustDesk source or an existing FoxxDesk checkout")
 
-    source_commit = git(ROOT, "rev-parse", "HEAD").decode().strip()
+    manifest = tomllib.loads((ROOT / "foxxdesk.toml").read_text(encoding="utf-8"))
+    source_commit = source_revision or manifest["rebrand"]["reviewed_commit"]
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise ValueError("Use the full lowercase Git commit SHA of the reviewed FoxxDesk source")
     source_identity = tomllib.loads(git(ROOT, "show", f"{source_commit}:foxxdesk.toml").decode())
     if source_identity["identity"] != identity or source_identity["upstream"][version] != profile:
         raise ValueError("The identity profile must match the committed FoxxDesk source")
@@ -131,6 +134,7 @@ def apply_reviewed_version(target: Path, apply: bool) -> int:
         if not patch:
             raise ValueError("The reviewed FoxxDesk changes are missing")
         git(target, "apply", "--check", data=patch)
+        print(f"Reviewed FoxxDesk source: {source_commit}")
         print(git(repo, "diff", "--name-status", *references).decode(), end="")
         print(f"hbb_common: {original_revision or 'missing'} -> {fork_revision}")
         if not apply:

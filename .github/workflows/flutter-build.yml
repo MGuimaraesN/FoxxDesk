@@ -31,6 +31,9 @@ on:
       publish-update-metadata:
         type: boolean
         default: false
+      skip-legacy-signing:
+        type: boolean
+        default: false
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -92,7 +95,7 @@ env:
   MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
-  SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
+  SIGN_BASE_URL: "${{ !inputs.skip-legacy-signing && secrets.SIGN_BASE_URL || '' }}-2"
 
 # Builds that publish (upload-artifact: nightly and tags) neither restore nor save a cache: the
 # vcpkg binary, run-vcpkg, run-on-arch image and bridge caches are skipped there, and so is exporting
@@ -791,12 +794,12 @@ jobs:
           echo "output_folder=./Release" >> $GITHUB_OUTPUT
           curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
           echo "629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51  usbmmidd_v2.zip" | sha256sum -c -
-          tar.exe -xf usbmmidd_v2.zip
+          python3 -m zipfile -e usbmmidd_v2.zip .
           # Do not remove x64 files, because the user may run the 32bit version on a 64bit system.
           # Do not remove ./usbmmidd_v2/deviceinstaller64.exe, as x86 exe cannot install and uninstall drivers when running on x64,
           # we need the x64 exe to install and uninstall the driver.
           rm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat
-          mv ./usbmmidd_v2 ./Release || true
+          mv ./usbmmidd_v2 ./Release
 
       - name: Upload unsigned
         if: env.UPLOAD_ARTIFACT == 'true'
@@ -3379,8 +3382,9 @@ jobs:
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-${{ matrix.job.arch }}
           asset="foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage"
           if [[ ! -f "$asset" ]]; then
-            mv "FoxxDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage" "$asset"
+            sudo mv "FoxxDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage" "$asset"
           fi
+          sudo chown "$(id -u):$(id -g)" "$asset"
 
       - name: Upload appimage-${{ matrix.job.arch }} package for audit
         if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}

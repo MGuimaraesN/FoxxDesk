@@ -10,6 +10,9 @@ flatpak_id = "com.foxxdesk.client"
 version = "1.5.5"
 android_build = 73
 
+[rebrand]
+reviewed_commit = "54e2c36c2ff141ea3ddcc609e9be74c99232e54a"
+
 [upstream."1.5.5"]
 commit = "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf"
 client_repository = "https://github.com/rustdesk/rustdesk.git"

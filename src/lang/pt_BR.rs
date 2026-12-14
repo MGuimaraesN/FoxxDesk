@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Habilitar entrada Unicode"),
         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa da área de trabalho"),
+        ("windows-install-privacy-tip", "A instalação adiciona registros ao sistema e pode instalar um serviço e regras de firewall. Ao iniciar, o FoxxDesk pode contatar os servidores de conexão configurados ou padrão."),
     ].iter().cloned().collect();
 }

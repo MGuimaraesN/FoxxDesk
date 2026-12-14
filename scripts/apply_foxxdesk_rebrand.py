@@ -4162,6 +4162,7 @@ def _v35_preflight(target: Path) -> None:
 def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Apply the reviewed FoxxDesk identity for the source version.")
     p.add_argument("--target", default="./", help="Pasta raiz do projeto alvo. Padrão: ./")
+    p.add_argument("--source-revision", help="SHA completo do commit FoxxDesk revisado (modo 1.5.5 ou posterior).")
     mode = p.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true", help="Mostra o que seria alterado sem salvar arquivos do projeto, exceto relatório.")
     mode.add_argument("--apply", action="store_true", help="Aplica as alterações.")
@@ -4304,9 +4305,11 @@ def main() -> int:
             if args.apply and not args.yes:
                 if input(f"Apply reviewed FoxxDesk source in {target}? Type SIM: ").strip() != "SIM":
                     return 1
-            return apply_reviewed_version(target, args.apply)
+            return apply_reviewed_version(target, args.apply, args.source_revision)
         except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as exc:
             die(str(exc), code=1)
+    if args.source_revision is not None:
+        die("--source-revision está disponível no modo 1.5.5 ou posterior")
     _v35_preflight(target)
     try:
         _android_identity_plan(target)

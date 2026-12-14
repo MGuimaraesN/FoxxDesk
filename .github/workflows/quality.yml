@@ -45,8 +45,9 @@ jobs:
           "$RUNNER_TEMP/lychee" --offline --include-fragments=anchor-only \
             README.md README.pt-BR.md AGENTS.md AUTHORS.md CHANGELOG.md CODE_OF_CONDUCT.md \
             CONTRIBUTING.md ROADMAP.md SECURITY.md SUPPORT.md \
+            PRIVACY.md PRIVACY.pt-BR.md CODE_SIGNING_POLICY.md CODE_SIGNING_POLICY.pt-BR.md \
             docs/BUILDING.md docs/COMMUNITY.md docs/LICENSING.md docs/MAINTAINING.md \
-            docs/PRIVACY.md docs/QUICKSTART.md docs/SELF-HOSTING.md
+            docs/PRIVACY.md docs/QUICKSTART.md docs/SELF-HOSTING.md docs/signpath/*.md
 
       - name: Test FoxxDesk build and packaging tools
         run: |

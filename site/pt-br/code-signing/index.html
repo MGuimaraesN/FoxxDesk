@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de assinatura de código · FoxxDesk</title>
+  <meta name="description" content="Origem dos builds, política de assinatura do FoxxDesk e verificação das assinaturas Windows.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:title" content="Política de assinatura de código · FoxxDesk">
+  <meta property="og:description" content="Origem dos builds, política de assinatura do FoxxDesk e verificação das assinaturas Windows.">
+  <meta property="og:url" content="https://desk.foxxs.site/pt-br/code-signing/">
+  <meta property="og:image" content="https://desk.foxxs.site/assets/foxxdesk-settings.png">
+  <link rel="canonical" href="https://desk.foxxs.site/pt-br/code-signing/">
+  <link rel="alternate" hreflang="en" href="https://desk.foxxs.site/code-signing/">
+  <link rel="alternate" hreflang="pt-BR" href="https://desk.foxxs.site/pt-br/code-signing/">
+  <link rel="alternate" hreflang="x-default" href="https://desk.foxxs.site/code-signing/">
+  <link rel="icon" href="../../assets/foxxdesk.png" type="image/png">
+  <link rel="stylesheet" href="../../site.css">
+</head>
+<body>
+  <header>
+    <nav class="wrap">
+      <a class="brand" href="../"><img src="../../assets/foxxdesk.png" alt="" width="35" height="35"> FoxxDesk</a>
+      <div class="links">
+        <a href="../download/">Downloads</a>
+        <a href="../security/">Segurança</a>
+        <a href="../about/">Sobre</a>
+        <a href="../../code-signing/" lang="en">English</a>
+      </div>
+    </nav>
+  </header>
+  <main>
+    <section class="wrap content">
+      <h1>Política de assinatura de código</h1>
+      <p class="intro">A preparação para a SignPath Foundation está em andamento. Ainda não há certificado da SignPath em uso pelo FoxxDesk.</p>
+      <p>Matheus Guimarães, da MGN Systems, assume os papéis de autor, revisor e aprovador. Cada assinatura exige aprovação humana e a verificação da origem do artefato. Os instaladores Windows publicados na pré-release 1.5.4 estão sem Authenticode.</p>
+      <h2>Verificar um pacote</h2>
+      <p>Confira o hash após baixar e use <code>Get-AuthenticodeSignature -LiteralPath ARQUIVO</code> no Windows. Compare os dados do certificado com as notas da release. A assinatura ajuda a verificar os bytes baixados. Alertas de reputação ainda podem aparecer.</p>
+      <p><a href="https://github.com/MGuimaraesN/FoxxDesk/blob/upgrade/foxxdesk-1.5.5/CODE_SIGNING_POLICY.pt-BR.md">Política completa e resposta a incidentes</a> · <a href="../privacy/">Política de privacidade</a> · <a href="../download/">Downloads</a></p>
+    </section>
+  </main>
+  <footer class="wrap">
+    <p>Mantido pela MGN Systems. Derivado do RustDesk.</p>
+    <div class="links">
+      <a href="../privacy/">Política de privacidade</a>
+      <a href="../code-signing/">Política de assinatura de código</a>
+      <a href="../security/">Segurança</a>
+      <a href="https://github.com/MGuimaraesN/FoxxDesk/tree/upgrade/foxxdesk-1.5.5">Código-fonte</a>
+      <a href="https://github.com/MGuimaraesN/FoxxDesk/blob/upgrade/foxxdesk-1.5.5/LICENCE">Licença AGPL-3.0</a>
+      <a href="https://github.com/MGuimaraesN/FoxxDesk">GitHub</a>
+    </div>
+  </footer>
+</body>
+</html>

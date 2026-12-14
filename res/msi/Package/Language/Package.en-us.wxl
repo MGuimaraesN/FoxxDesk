@@ -48,5 +48,8 @@ This file contains the declaration of all the localizable strings.
 	<String Id="MyInstallDirDlgDesktopShortcuts" Value="Create desktop icon" />
 	<String Id="MyInstallDirDlgStartMenuShortcuts" Value="Create start menu shortcuts" />
 	<String Id="MyInstallDirDlgPrinter" Value="Install FoxxDesk Printer" />
+	<String Id="MyInstallDirDlgStartSoftware" Value="Defer starting FoxxDesk and its remote access service" />
+	<String Id="MyInstallDirDlgPrivacyNotice" Value="Setup adds system entries and may add firewall rules. When started, FoxxDesk can contact the configured or default connection servers." />
+	<String Id="MyInstallDirDlgPrivacyPolicy" Value="Privacy policy" />
 
 </WixLocalization>

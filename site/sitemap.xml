@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://desk.foxxs.site/</loc></url>
+  <url><loc>https://desk.foxxs.site/download/</loc></url>
+  <url><loc>https://desk.foxxs.site/privacy/</loc></url>
+  <url><loc>https://desk.foxxs.site/code-signing/</loc></url>
+  <url><loc>https://desk.foxxs.site/security/</loc></url>
+  <url><loc>https://desk.foxxs.site/about/</loc></url>
   <url><loc>https://desk.foxxs.site/pt-br/</loc></url>
+  <url><loc>https://desk.foxxs.site/pt-br/download/</loc></url>
+  <url><loc>https://desk.foxxs.site/pt-br/privacy/</loc></url>
+  <url><loc>https://desk.foxxs.site/pt-br/code-signing/</loc></url>
+  <url><loc>https://desk.foxxs.site/pt-br/security/</loc></url>
+  <url><loc>https://desk.foxxs.site/pt-br/about/</loc></url>
 </urlset>

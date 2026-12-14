@@ -45,6 +45,10 @@ on:
         description: "Existing FoxxDesk tag (required for a draft prerelease)"
         type: string
         default: ""
+      signpath_msi:
+        description: "Submit the two Windows MSIs for human-approved SignPath validation"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,12 +73,17 @@ jobs:
       SMART: ${{ inputs.smart_cache }}
       RELEASE: ${{ inputs.publish_release }}
       UPLOAD: ${{ inputs.upload_artifact }}
+      SIGNPATH_MSI: ${{ inputs.signpath_msi }}
+      SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
+      PROTECTED_REF: ${{ github.ref_protected }}
+      WINDOWS_CERT_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
     steps:
       - name: Validate requested mode
         shell: bash
         run: |
           python3 - <<'PYVALID'
           import os
+          import re
           mode=os.environ['MODE']; targets=os.environ['TARGETS'].split(',')
           allowed={'windows','linux','linux-sciter','android','macos','ios','riscv64','appimage','flatpak'}
           if mode == 'custom' and (not targets or not set(targets)<=allowed or len(targets)!=len(set(targets))):
@@ -83,6 +92,16 @@ jobs:
               raise SystemExit('This manual workflow requires upload_artifact=true; use upstream CI for no-artifact checks')
           if os.environ['RELEASE']=='true' and (mode!='full' or os.environ['SMART']=='true'):
               raise SystemExit('Release requires full mode and smart_cache=false')
+          if os.environ['RELEASE'] == 'true' and not re.fullmatch(r"[A-Fa-f0-9]{64}", os.environ["WINDOWS_CERT_SHA256"]):
+              raise SystemExit('Release requires the approved Windows distribution certificate hash')
+          if os.environ['SIGNPATH_MSI'] == 'true':
+              if (mode != 'custom' or targets != ['windows'] or os.environ['SMART'] != 'false'
+                  or os.environ['RELEASE'] != 'false'):
+                  raise SystemExit('SignPath MSI validation requires a clean Windows-only build')
+              if (os.environ['SIGNPATH_ENABLED'] != 'true' or os.environ['PROTECTED_REF'] != 'true'
+                  or os.environ['GITHUB_REPOSITORY'] != 'MGuimaraesN/FoxxDesk'
+                  or os.environ['GITHUB_REF_TYPE'] != 'branch' or os.environ['GITHUB_RUN_ATTEMPT'] != '1'):
+                  raise SystemExit('SignPath requires explicit activation and a fresh run on a protected FoxxDesk branch')
           PYVALID
 
   prepare-release:
@@ -139,6 +158,7 @@ jobs:
           fi
           printf 'Built from commit `%s`.\n\n[Build run](%s/%s/actions/runs/%s)\n\n' \
             "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.md
+          printf '%s\n\n' '[Code signing policy](https://desk.foxxs.site/code-signing/) · [Privacy policy](https://desk.foxxs.site/privacy/)' >> release-notes.md
           if [[ -n "$DRAFT_ID" ]]; then
             [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
             endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
@@ -176,6 +196,7 @@ jobs:
       publish-release: ${{ inputs.publish_release }}
       collect-packages: ${{ inputs.upload_artifact }}
       draft-release: ${{ inputs.publish_release }}
+      skip-legacy-signing: ${{ inputs.signpath_msi }}
 
   audit-packages:
     needs: [build]
@@ -225,8 +246,156 @@ jobs:
           path: audit
           if-no-files-found: error
 
+  stage-signpath-msi:
+    needs: [build]
+    if: inputs.signpath_msi
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      artifact-id: ${{ steps.packages.outputs.artifact-id }}
+      version: ${{ steps.audit.outputs.version }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: foxxdesk-package-windows-flutter-*
+          path: packages
+      - name: Audit and stage the two native Windows installers
+        id: audit
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y msitools
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import shutil
+          import sys
+
+          sys.path.insert(0, "scripts")
+          from foxxdesk_artifact_audit import PASS, audit, read_profile
+
+          identity, _ = read_profile()
+          version = identity["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit("Invalid FoxxDesk version")
+          Path("staged-msi").mkdir()
+          for arch in ("x86_64", "aarch64"):
+              name = f"foxxdesk-{version}-{arch}.msi"
+              path = Path(f"packages/foxxdesk-package-windows-flutter-{arch}") / name
+              if not path.is_file() or path.is_symlink():
+                  raise SystemExit(f"Missing package: {path}")
+              record = audit(path, identity)
+              if record["status"] != PASS:
+                  raise SystemExit(f"{name} failed inspection: {record.get('nota')}")
+              print(f"{name} {record['sha256']}")
+              shutil.copy2(path, Path("staged-msi") / name)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"version={version}", file=output)
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: packages
+        with:
+          name: foxxdesk-signpath-unsigned-msi
+          path: staged-msi/
+          if-no-files-found: error
+
+  signpath-msi:
+    needs: [stage-signpath-msi]
+    if: inputs.signpath_msi
+    runs-on: windows-2022
+    timeout-minutes: 75
+    environment: signpath-windows
+    permissions:
+      actions: read
+      contents: read
+    env:
+      FOX_VERSION: ${{ needs.stage-signpath-msi.outputs.version }}
+      FOX_SIGNER_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          artifact-ids: ${{ needs.stage-signpath-msi.outputs.artifact-id }}
+          path: unsigned-msi
+      - name: Check signing configuration and unsigned input
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_POLICY_SLUG: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        run: |
+          if ($env:FOX_SIGNER_SHA256 -notmatch '^[0-9A-Fa-f]{64}$') {
+            throw 'Set FOXXDESK_WINDOWS_CERT_SHA256 to the approved distribution certificate hash'
+          }
+          if ($env:SIGNPATH_ORGANIZATION_ID -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$' -or
+              !$env:SIGNPATH_PROJECT_SLUG -or !$env:SIGNPATH_POLICY_SLUG -or !$env:SIGNPATH_ARTIFACT_CONFIGURATION_SLUG) {
+            throw 'Configure the approved SignPath organization, project, signing policy and artifact configuration'
+          }
+          ./scripts/verify_foxxdesk_authenticode.ps1 -Packages unsigned-msi -Version $env:FOX_VERSION -MsiOnly -Unsigned
+      - name: Submit MSIs to SignPath
+        id: signing
+        uses: SignPath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ needs.stage-signpath-msi.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(needs.stage-signpath-msi.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-msi
+      - name: Verify signed installers
+        shell: pwsh
+        env:
+          FOX_SIGNING_REQUEST_ID: ${{ steps.signing.outputs.signing-request-id }}
+        run: |
+          ./scripts/verify_foxxdesk_authenticode.ps1 -Packages signed-msi -Version $env:FOX_VERSION -MsiOnly -Report authenticode.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-signpath-validation
+          path: |
+            signed-msi/
+            authenticode.json
+          if-no-files-found: error
+
+  verify-release-windows:
+    needs: [build, audit-packages]
+    if: inputs.publish_release
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      FOX_SIGNER_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
+      TAG: ${{ inputs.upload_tag }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: foxxdesk-package-windows-*
+          path: windows-packages
+      - name: Verify the trusted Windows distribution signatures
+        shell: pwsh
+        run: |
+          $version = $env:TAG -replace '^foxxdesk-', '' -replace '-[0-9]+$', ''
+          ./scripts/verify_foxxdesk_authenticode.ps1 -Packages windows-packages -Version $version -Report authenticode.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-release-authenticode
+          path: authenticode.json
+          if-no-files-found: error
+
   complete-draft:
-    needs: [prepare-release, build, audit-packages]
+    needs: [prepare-release, build, audit-packages, verify-release-windows]
     if: inputs.publish_release
     runs-on: ubuntu-22.04
     permissions:
@@ -262,11 +431,18 @@ jobs:
           pattern: foxxdesk-audit-*
           path: audits
 
+      - name: Download Windows signature evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: foxxdesk-release-authenticode
+          path: release-assets
+
       - name: Verify the approved package digests
         run: |
           python3 - <<'PY'
           import hashlib
           import json
+          import os
           from pathlib import Path
           import shutil
 
@@ -278,6 +454,17 @@ jobs:
               raise SystemExit("The audit record and package set differ")
           if {record["arquivo"] for record in records} != set(by_name):
               raise SystemExit("Package names differ from the audited files")
+          windows = {record["arquivo"]: record["sha256"] for record in records
+                     if record["plataforma"] == "Windows"}
+          authenticode = json.loads(Path("release-assets/authenticode.json").read_text())
+          signed = {record["name"]: record["sha256"] for record in authenticode["files"]
+                    if record["status"] == "Valid"}
+          if (len(windows) != 5 or len(authenticode["files"]) != 5 or windows != signed
+                  or authenticode["repository"] != os.environ["GITHUB_REPOSITORY"]
+                  or authenticode["commit"] != os.environ["GITHUB_SHA"]
+                  or str(authenticode["run_id"]) != os.environ["GITHUB_RUN_ID"]
+                  or str(authenticode["run_attempt"]) != os.environ["GITHUB_RUN_ATTEMPT"]):
+              raise SystemExit("Windows packages need valid Authenticode evidence from this run")
           android = [record for record in records if record["formato"] == "APK"]
           if not android or any(record["assinatura"] != "APROVADO" for record in android):
               raise SystemExit("Each release APK must have a verified distribution certificate")
