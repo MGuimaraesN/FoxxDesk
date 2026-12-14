@@ -170,7 +170,9 @@ jobs:
 
   audit-packages:
     needs: [build]
-    if: inputs.publish_release
+    if: >-
+      !cancelled() && inputs.upload_artifact && inputs.build_mode == 'full' &&
+      needs.build.result != 'skipped'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:

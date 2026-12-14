@@ -1,0 +1,73 @@
+# FoxxDesk 1.5.5 · relatório de migração e validação
+
+14 de dezembro de 2026 · MGN Systems
+
+## Origem e mudanças
+
+| Item | Revisão ou resultado |
+| --- | --- |
+| Checkout original | `upgrade/foxxdesk-1.5.4` em `0f56d8b4a`, com o trabalho open source local preservado |
+| Preparação open source incorporada à nova branch | `d3019b6c6` |
+| RustDesk 1.5.4 | `244a2dc3e66453747902824b618f5a73dfd17d80` |
+| RustDesk 1.5.5 | `c8fcee54fa301850cbe22190e0c2dc38ba4f67bf` |
+| ZIP fornecido | SHA-256 `3ce62846fe090cb50dc879cd5e89e4429a873a3b18a7d706df718d8c038aa04e`. CRC válido e todos os 1.134 arquivos conferidos byte a byte com o tag |
+| hbb_common | Mesmo gitlink upstream nas duas versões, `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`. Foi validado e preservado o commit filho do fork `cf7d62dbf7d61913f93cb63d599d844f2991fb2d` |
+| Branch de trabalho | [upgrade/foxxdesk-1.5.5](https://github.com/MGuimaraesN/FoxxDesk/tree/upgrade/foxxdesk-1.5.5), criada em worktree separado |
+| Versões | Cargo e empacotador 1.5.5, Flutter 1.5.5+73. As versões de compiladores e dependências nativas estão na [matriz](COMPATIBILITY-1.5.5.md) |
+
+A integração de três vias usou a árvore 1.5.4 upstream como base. A diferença oficial cobre 61 arquivos e inclui alterações de seleção de sessão no Flutter, clipboard em Windows e macOS, autenticação do IPC portátil no Windows e ciclo de vida do uinput em Linux. Foram integrados quatro arquivos novos. O conflito do macOS foi resolvido levando a remoção do antigo detector de proprietário junto com as outras mudanças upstream do clipboard. A suíte Rust detectou uma truncagem na resolução do conflito em coreano. A tabela foi restaurada e as suítes foram executadas novamente.
+
+O SHA da licença de repositório permaneceu igual. As dependências próprias preservadas incluem o lockfile com `crossbeam-channel` 0.5.15. O OSV sinalizou 55 pacotes e 87 grupos no lockfile de Rust da branch, com o alerta de `crossbeam-channel` ausente. GitHub mantém CodeQL semanal, alerta de dependências e reporte privado. O CodeQL ativo na `main` analisa Actions, Rust, Python e C/C++. Os alertas da branch padrão e a chave Firebase histórica descrita na [auditoria anterior](AUDITORIA.md) permanecem em triagem. O scanner de artefatos identifica marcadores de chaves privadas sem reproduzir valores.
+
+## Causas e correções de build
+
+| Alvo | Evidência e ação |
+| --- | --- |
+| Android ARMv7 e x86-64 | Maven Central devolveu HTTP 429 para JavaWriter 2.5.0 e ASM 9.1. O fallback anterior injetava um repositório de projeto num build incluído que exige repositórios de settings. O wrapper verifica o manifesto local e o Gradle usa `settings.dependencyResolutionManagement`. Um fixture Gradle 8.11.1 offline resolveu ambos os JARs com `FAIL_ON_PROJECT_REPOS`. [Falha ARMv7](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607/job/151670866121) |
+| Sciter Linux ARMv7 | Dois jobs de 1.5.4 foram interrompidos aos 21.615 e 21.616 segundos. O bootstrap de CMake levou cerca de 58 min, a segunda compilação serial levou cerca de 2h44 e a montagem do vcpkg concluiu perto de 4h11, antes das dependências e do cliente. Foram preservados CMake, NASM, Rust, Sciter e o baseline ARMv7. O bootstrap de CMake usa quatro processos e a compilação desativa testes de ferramentas que não serão executados. A imagem ARM usa o digest verificado no log histórico e uma saída BuildKit detalhada. [Log histórico](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/48292091288/job/148262023135) |
+| Windows x64 e ARM64 | O instalador legado do Flutter dependia de `unzip` ausente e retornava sucesso sem extrair o SDK. A instalação agora confere SHA-256 e usa `tar.exe`. A etapa ARM64 confirma Dart e engine nativos. A cópia obrigatória de `Runner.res` falha de forma explícita quando o arquivo falta. O EXE Sciter usa os recursos compilados pelo seu próprio Cargo. [Falha Windows ARM64](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607/job/151670866284) |
+| Linux RISC-V | A instalação do ambiente cruzado encontrou conflitos Multi-Arch nos runtimes GCC. A etapa usa as fontes oficiais do Ubuntu e solicita as duas arquiteturas dos runtimes na mesma transação. [Falha RISC-V](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607/job/151670866051) |
+| Linux Sciter | O smoke test expôs um caminho de biblioteca inválido fora do prefixo de instalação e um ícone RustDesk embutido na janela remota. O carregamento mantém o caminho instalado e permite a descoberta normal quando esse arquivo não existe. O ícone incorporado vem dos ativos FoxxDesk usados na distribuição. |
+
+Os caches de builders seguem a arquitetura, o recipe resolvido, as dependências e os digests. Gradle só restaura seu cache em desenvolvimento com Smart Cache ativo. O modo de release usa `smart_cache=false`, e os binários são sempre construídos pelo job do alvo. O workflow de release envia pacotes para inspeção antes de anexá-los ao rascunho. As verificações incluem versão, arquitetura, metadados, strings e integridade. As [regras de classificação](ARTIFACT-AUDIT.md) registram os identificadores técnicos e atribuições preservados.
+
+## Rebrand e superfície de regressão
+
+O modo 1.5.5 do script principal usa [foxxdesk.toml](../foxxdesk.toml) e calcula o delta de uma revisão FoxxDesk commitada em relação ao commit upstream autenticado pela tag. Apliquei a transformação a uma extração limpa do ZIP, incluindo o submódulo fixado, e confirmei zero mudanças na segunda execução. O modo antigo continua disponível para 1.5.4. A estratégia evita repetir as substituições globais, downloads implícitos, sobrescritas e vários overrides do script histórico na versão nova. Os testes verificam os metadados e a string `powered_by_me` de todas as tabelas de tradução. Fixes de apresentação limitam-se a textos, ícones e metadados, incluindo o bundle Apple e os atalhos e pacotes Linux.
+
+| Caminho existente alterado | Comportamento e necessidade |
+| --- | --- |
+| `src/{flutter.rs,flutter_ffi.rs,ipc.rs,platform/linux.rs,server/portable_service.rs,server/uinput.rs,server/connection.rs}`, `libs/{base,clipboard,enigo,scrap}` | Delta upstream de sessão, entrada, autenticação portátil, clipboard e JNI, necessário para migrar a base. Os novos módulos ficam junto aos módulos upstream correspondentes. |
+| `flutter/lib`, `src/lang`, `src/ui.rs`, `src/ui/index.tis` | Ajustes upstream e identidade visível. O status institucional, a URL, o ícone da janela Sciter e a apresentação da sessão vêm desses pontos de exibição. |
+| `Cargo.toml`, `Cargo.lock`, `libs/portable/Cargo.toml`, `flutter/pubspec.yaml`, `flutter/android`, `flutter/ios`, `flutter/macos` | Fontes de versão ou identidade que alimentam os executáveis e pacotes nativos. |
+| `build.py`, `res/PKGBUILD`, `res/rpm*.spec`, `appimage/AppImageBuilder-*.yml`, `flatpak` | Versões e site nos formatos Linux. Esses arquivos alimentam a identidade e atualização do pacote no sistema. |
+| `.github/workflows/{foxxdesk-build,flutter-build,quality,playground}.yml`, `scripts/foxxdesk_ci_builder.py` e scripts Gradle | Execução dos alvos, cache, repositório Maven, inspeção e coleta. As mudanças mantêm todos os alvos existentes. |
+| `scripts/{apply_foxxdesk_rebrand,install_foxxdesk,apply_foxxdesk_v36_ui,foxxdesk_v36_2}.py` | Entrada de rebrand existente, com compatibilidade histórica e aplicação da revisão específica na 1.5.5. |
+| READMEs, arquivos de governança, guias e `site/` | Preservam a preparação open source e documentam a nova versão, evidências, suporte e website. |
+
+## Testes e evidências locais
+
+| Validação | 1.5.4 | 1.5.5 |
+| --- | ---: | ---: |
+| Cargo workspace Linux | 444 | 449, 2 ignorados |
+| Rust DRM e wake | 277 | 282, 1 ignorado |
+| Scrap com DRM | 20 | 20 |
+| Clipboard Unix | 21 | 21 |
+| Flutter SDK 3.24.5 | 198 | 203, 1 ignorado |
+| Tooling Python | 37 | 40 |
+| Metadados de atualização | 12 | 12, 2 exclusivos de macOS ignorados |
+
+Passaram Actionlint, verificação do preflight JNI para 17 classes e `ffi.FFI`, verificação dos seis arquivos Maven, links internos dos guias e validação AppStream. O metainfo Flatpak ainda aponta falta de histórico de releases como observação de catálogo.
+
+O DEB Sciter Linux x86-64 construído localmente passou em inspeção, atualização real de 1.5.4 para 1.5.5, inicialização e desinstalação em Ubuntu 24.04 descartável. Dois clientes foram conectados numa rede Docker interna, com a janela de teste do dispositivo controlado visível no controlador. Áudio, clipboard e transferência de arquivos continuam como itens próprios da validação funcional. A [captura local Sciter](screenshots/foxxdesk-1.5.5-linux-sciter.png) identifica o build 1.5.5. Os demais resultados ficam na tabela de candidatos.
+
+A execução completa gerou um SBOM CycloneDX 1.6 com 1.563 componentes. O ZIP da CI foi confrontado com o digest da API. Para a revisão `40ef12c7`, o SBOM `foxxdesk.sbom.json` tem SHA-256 `5e0b0b7b313789cc247e9d353b21f74b5e775640e375008bafeccb665cde181f` e o arquivo de fonte com o submódulo tem SHA-256 `9bf18c5da762673a24cc72b2d3ef34e1af0949c6140d0a2457494f7043d2039f`. Esses arquivos identificam o candidato da execução, os assets finais serão gerados a partir da tag aprovada.
+
+## GitHub, website e distribuição
+
+- [Validação inicial completa](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607), [reexecução Windows e RISC-V](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49295659234) e [reexecução Android](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49298987981).
+- GitHub está com descrição, domínio oficial, Discussions e reporte privado. O [Community Profile](https://github.com/MGuimaraesN/FoxxDesk/community) continua em 85%. Reconhecer os templates da branch de atualização exige integrá-los à branch padrão.
+- A [landing page bilíngue](WEBSITE.md) foi gerada e o [preview da CI](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49297573378) passou. O domínio retornou NXDOMAIN. DNS e HTTPS públicos estão pendentes da configuração da hospedagem.
+- O [rascunho FoxxDesk 1.5.5](https://github.com/MGuimaraesN/FoxxDesk/releases/tag/untagged-f36310cf6a105e9260e7) existe como rascunho privado de release, ID `481687202`. A tag definitiva e os instaladores desse rascunho aguardam o mesmo commit aprovado em toda a matriz. Não há publicação definitiva e a `main` permanece intacta.
+- Os [materiais de lançamento](marketing/LAUNCH.md) cobrem os canais pedidos. As [métricas reproduzíveis](COMMUNITY.md#repeatable-snapshots) usam a API oficial. A primeira coleta registrou zero estrelas e forks, 136 eventos de download de instaladores históricos, zero PRs externos e três issues reais. A primeira coleta ainda não tem uma série para calcular crescimento.
+- Para Codex for Open Source, há evidência da manutenção, da auditoria e do cuidado com os builds. Uma candidatura fica mais bem fundamentada com uma release verificável, validação self-hosted independente e histórico de contribuições externas. [Critérios da OpenAI](https://openai.com/form/codex-for-oss/).
