@@ -1,6 +1,6 @@
 # Matriz dos candidatos FoxxDesk 1.5.5
 
-A tabela registra somente os testes executados para cada alvo. Um resultado aprovado em inspeção estática não libera o pacote para publicação. Os binários citados vieram de execuções diferentes durante a depuração.
+Evidências disponíveis em 14 de dezembro de 2026, 14h13 UTC. A tabela registra somente os testes executados para cada alvo. Um resultado aprovado em inspeção estática não libera o pacote para publicação. Os binários citados vieram de execuções diferentes durante a depuração.
 
 | Arquivo | Plataforma | Arquitetura | Formato | Versão | Compilação | Instalação | Inicialização | Rebrand | Assinatura | Testes funcionais | Status final |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -42,10 +42,10 @@ A tabela registra somente os testes executados para cada alvo. Um resultado apro
 - `foxxdesk-1.5.5-x86_64.dmg` — Runner Intel ainda em validação.
 - `foxxdesk-1.5.5-aarch64.dmg` — DMG montado e APP aberto no runner. O bundle do candidato inicial falhou na verificação da assinatura; novo empacotamento foi solicitado.
 - `foxxdesk-1.5.5-x86_64.deb` — O x86-64 foi instalado, aberto e removido em Ubuntu 24.04. ARM64 precisa de teste próprio.
-- `foxxdesk-1.5.5-x86_64.AppImage` — Artefato desta rodada reprovado na inspeção. Candidato anterior à correção do nome visível. Novo build precisa passar pela auditoria.
+- `foxxdesk-1.5.5-x86_64.AppImage` — Artefato desta rodada reprovado na inspeção. Candidato anterior à correção do nome visível. A correção está na nova matriz completa, ainda pendente de inspeção.
 - `foxxdesk-1.5.5-x86_64.flatpak` — O job depende da conclusão das matrizes Linux.
 - `foxxdesk-1.5.5-aarch64.deb` — O candidato ARM64 foi gerado pelo CI.
-- `foxxdesk-1.5.5-aarch64.AppImage` — Artefato desta rodada reprovado na inspeção. Candidato anterior à correção do nome visível. Novo build precisa passar pela auditoria.
+- `foxxdesk-1.5.5-aarch64.AppImage` — Artefato desta rodada reprovado na inspeção. Candidato anterior à correção do nome visível. A correção está na nova matriz completa, ainda pendente de inspeção.
 - `foxxdesk-1.5.5-aarch64.flatpak` — O job depende da conclusão das matrizes Linux.
 - `foxxdesk-1.5.5-x86_64-sciter.deb` — O candidato da CI passou no exame estático. Uma compilação local posterior passou em atualização 1.5.4 → 1.5.5, abertura, desinstalação e sessão direta com controle do mouse.
 - `foxxdesk-1.5.5-armv7-sciter.deb` — A preparação otimizada ainda está em validação no runner emulado.

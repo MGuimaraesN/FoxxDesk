@@ -1,6 +1,6 @@
 # FoxxDesk 1.5.5 · relatório de migração e validação
 
-14 de dezembro de 2026 · MGN Systems
+14 de dezembro de 2026, 14h13 UTC · MGN Systems
 
 ## Origem e mudanças
 
@@ -76,7 +76,7 @@ A execução completa gerou um SBOM CycloneDX 1.6 com 1.563 componentes. O ZIP d
 ## GitHub, website e distribuição
 
 - [Validação inicial completa](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49293310607), [reexecução Windows e RISC-V](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49295659234) [reexecução Android](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49298987981) [build completo com auditoria pós-build](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49300448330) e [nova matriz limpa após as correções](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49303538157).
-- [Repository quality](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49301923636), [smoke macOS ARM64](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302062998), [reempacotamento AppImage](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302190264) e [reempacotamento macOS](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302830834).
+- [Repository quality](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49301923636), [smoke macOS ARM64](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302062998), [ciclo AppImage cancelado](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302190264) e [reempacotamento macOS](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49302830834).
 - GitHub está com descrição, domínio oficial, Discussions e reporte privado. O [Community Profile](https://github.com/MGuimaraesN/FoxxDesk/community) continua em 85%. Reconhecer os templates da branch de atualização exige integrá-los à branch padrão.
 - A [landing page bilíngue](WEBSITE.md) foi gerada e o [preview da CI](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/49297573378) passou. O domínio retornou NXDOMAIN. DNS e HTTPS públicos estão pendentes da configuração da hospedagem.
 - O [rascunho FoxxDesk 1.5.5](https://github.com/MGuimaraesN/FoxxDesk/releases/tag/untagged-f36310cf6a105e9260e7) existe como rascunho privado de release, ID `481687202`. A tag definitiva e os instaladores desse rascunho aguardam o mesmo commit aprovado em toda a matriz. Não há publicação definitiva e a `main` permanece intacta.
