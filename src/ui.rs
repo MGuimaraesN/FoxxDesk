@@ -42,7 +42,6 @@ pub fn start(args: &mut [String]) {
     #[cfg(all(target_os = "linux", feature = "inline"))]
     {
         let app_dir = std::env::var("APPDIR").unwrap_or("".to_string());
-        let mut so_path = "/usr/share/foxxdesk/libsciter-gtk.so".to_owned();
         for (prefix, dir) in [
             ("", "/usr"),
             ("", "/app"),
@@ -52,12 +51,14 @@ pub fn start(args: &mut [String]) {
         .iter()
         {
             let path = format!("{prefix}{dir}/share/foxxdesk/libsciter-gtk.so");
-            if std::path::Path::new(&path).exists() {
-                so_path = path;
+            if std::path::Path::new(&path).is_file() {
+                if let Err(error) = sciter::set_library(&path) {
+                    log::error!("Failed to load Sciter from {}: {}", path, error);
+                    return;
+                }
                 break;
             }
         }
-        sciter::set_library(&so_path).ok();
     }
     #[cfg(windows)]
     // Check if there is a sciter.dll nearby.

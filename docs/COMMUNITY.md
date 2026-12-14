@@ -66,3 +66,9 @@ Traffic fields and access requirements are documented in [GitHub Insights](https
 ## Public project page
 
 GitHub Pages can host a static bilingual landing page for downloads, setup and real screenshots. The repository and Releases can serve those needs today. A later page can publish an isolated static directory via Actions and link to existing guides. Keep releases and support channels in GitHub as the current sources, and verify the maintainer's DNS before assigning the official domain. [GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages).
+
+## Repeatable snapshots
+
+Run `python3 scripts/foxxdesk_metrics.py --output-dir "$HOME/foxxdesk-metrics"` with GitHub CLI authenticated. Keep the directory private. The script writes one aggregate snapshot per UTC date and compares cumulative counters with the latest saved snapshot at least 7 and 30 days earlier. Each delta includes the actual dates. GitHub exposes traffic uniques on a rolling 14-day window. The snapshots preserve those values without deriving monthly uniques from overlapping windows.
+
+The [channel-specific launch drafts](marketing/LAUNCH.md) include Reddit, Hacker News, Product Hunt, AlternativeTo, LinkedIn, Dev.to, YouTube and Brazilian software communities.

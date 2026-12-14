@@ -81,6 +81,8 @@ def git(root: Path, *args: str, data: bytes | None = None, capture=True) -> byte
 
 def clean_submodule_revision(target: Path) -> str | None:
     submodule = target / SUBMODULE
+    if submodule.is_symlink() or submodule.parent.is_symlink():
+        raise ValueError(f"{SUBMODULE} must not be a symlink")
     if not submodule.exists() or not any(submodule.iterdir()):
         return None
     if not (submodule / ".git").exists():

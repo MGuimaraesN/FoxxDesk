@@ -1,6 +1,6 @@
 # Building FoxxDesk
 
-Clone the repository with `git clone --recurse-submodules https://github.com/MGuimaraesN/FoxxDesk.git`. For the 1.5.4 upgrade work, check out `upgrade/foxxdesk-1.5.4`. In an existing checkout, run `git submodule update --init --recursive` after switching commits.
+Clone the repository with `git clone --recurse-submodules https://github.com/MGuimaraesN/FoxxDesk.git`. For the 1.5.5 upgrade work, check out `upgrade/foxxdesk-1.5.5`. In an existing checkout, run `git submodule update --init --recursive` after switching commits.
 
 ## Native builds
 
@@ -46,3 +46,11 @@ python3.12 -m unittest discover -s res/update -p 'test_*.py'
 ```
 
 Install the signing test dependencies in a Python 3.12 virtual environment. The pinned wheels apply to Linux x86-64. CI also validates workflow syntax and internal links in the current project guides.
+
+## Versioned rebrand
+
+The project identity and pinned source revisions are in [foxxdesk.toml](../foxxdesk.toml). Run `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run` on a FoxxDesk checkout to check the release metadata and institutional string in every locale. Python 3.11 or newer is required.
+
+To apply 1.5.5 to a separate upstream checkout or ZIP extraction, run the script from a committed FoxxDesk 1.5.5 checkout and pass the upstream directory in `--target`. First use `--dry-run`. Then use `--apply --yes` after reviewing the listed files. The patch is computed from the exact upstream commit to the reviewed FoxxDesk commit. The script checks the entire patch before applying it and brings in the pinned FoxxDesk submodule contents. For a Git target, include the updated gitlink when committing the changes. The legacy 1.5.4 installer remains available for that version.
+
+See the [1.5.5 compatibility matrix](COMPATIBILITY-1.5.5.md) and the [post-build audit](ARTIFACT-AUDIT.md).

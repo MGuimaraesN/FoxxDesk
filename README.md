@@ -6,7 +6,7 @@
 
 <p align="center">Open-source remote desktop and support client maintained by MGN Systems.</p>
 
-[Português (Brasil)](README.pt-BR.md) · [Downloads](https://github.com/MGuimaraesN/FoxxDesk/releases) · [Quick start](docs/QUICKSTART.md) · [Support](SUPPORT.md)
+[Português (Brasil)](README.pt-BR.md) · [Official website](https://desk.foxxs.site) · [Downloads](https://github.com/MGuimaraesN/FoxxDesk/releases) · [Quick start](docs/QUICKSTART.md) · [Support](SUPPORT.md)
 
 [![Version, including previews](https://img.shields.io/github/v/release/MGuimaraesN/FoxxDesk?include_prereleases&sort=date)](https://github.com/MGuimaraesN/FoxxDesk/releases)
 [![License](https://img.shields.io/github/license/MGuimaraesN/FoxxDesk)](LICENCE)
@@ -19,6 +19,8 @@ FoxxDesk is a RustDesk-derived client for viewing and controlling computers you 
 The fork adds FoxxDesk branding and distribution, a build workflow with selectable platform groups and development caches, and Android packaging recovery tooling. The remote desktop protocol, session capabilities and Brazilian Portuguese UI are based on RustDesk. See the [upstream base and FoxxDesk changes](AUTHORS.md) and the [roadmap](ROADMAP.md).
 
 ## Download and install
+
+The 1.5.5 source upgrade is under validation. The release page contains the published previews.
 
 The [FoxxDesk releases page](https://github.com/MGuimaraesN/FoxxDesk/releases) lists the available previews. Open a release's **Assets** and choose the package for your operating system and CPU.
 
@@ -38,6 +40,10 @@ Use the [quick start](docs/QUICKSTART.md) for installation, package verification
 ![FoxxDesk 1.5.4 preview settings on Linux](docs/screenshots/foxxdesk-1.5.4-linux-settings.png)
 
 Settings screen from the published 1.5.4 Linux x86-64 preview.
+
+![FoxxDesk 1.5.5 · Linux x86-64 Sciter](docs/screenshots/foxxdesk-1.5.5-linux-sciter.png)
+
+Local FoxxDesk 1.5.5 build using the legacy Sciter desktop UI on Linux x86-64.
 
 ## Use your own server
 

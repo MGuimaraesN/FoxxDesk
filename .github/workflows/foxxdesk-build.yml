@@ -3,6 +3,14 @@ name: FoxxDesk Build
 on:
   workflow_dispatch:
     inputs:
+      release_draft_id:
+        description: "Optional numeric ID of the prepared, untagged FoxxDesk draft"
+        type: string
+        default: ""
+      android_smoke_run:
+        description: "Build run ID for an isolated x86-64 Android install and launch check"
+        type: string
+        default: ""
       build_mode:
         description: "fast = Windows, Linux, Android; custom = selected groups; full = all existing targets"
         type: choice
@@ -42,6 +50,7 @@ defaults:
 
 jobs:
   check:
+    if: inputs.android_smoke_run == ''
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -111,6 +120,8 @@ jobs:
 
       - name: Create the draft prerelease
         id: draft
+        env:
+          DRAFT_ID: ${{ inputs.release_draft_id }}
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
           if ! jq -e --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)' releases.json > /dev/null; then
@@ -119,9 +130,18 @@ jobs:
           fi
           printf 'Built from commit `%s`.\n\n[Build run](%s/%s/actions/runs/%s)\n\n' \
             "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.md
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --draft --prerelease --title "FoxxDesk ${TAG#foxxdesk-}" \
-            --generate-notes --notes-file release-notes.md
+          if [[ -n "$DRAFT_ID" ]]; then
+            [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
+            endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
+            gh api "$endpoint" | jq -e --arg title "FoxxDesk ${TAG#foxxdesk-}" \
+              '.draft and .name == $title and .tag_name == "" and (.assets | length == 0)'
+            gh api --method PATCH "$endpoint" -f tag_name="$TAG" -F draft=true \
+              -f target_commitish="$GITHUB_SHA" -F 'body=@release-notes.md'
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --draft --prerelease --title "FoxxDesk ${TAG#foxxdesk-}" \
+              --generate-notes --notes-file release-notes.md
+          fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
   build:
@@ -275,3 +295,67 @@ jobs:
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/SHA256SUMS
           printf '[Review the draft release](%s/%s/releases/tag/%s)\n' \
             "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  android-smoke:
+    if: inputs.android_smoke_run != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - name: Locate the Android artifact in the selected build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN: ${{ inputs.android_smoke_run }}
+        run: |
+          [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
+            | jq -e --arg repo "$GITHUB_REPOSITORY" \
+              '.head_repository.full_name == $repo and .path == ".github/workflows/foxxdesk-build.yml"'
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
+            --name foxxdesk-package-android-x86_64 --dir apk
+      - name: Start an isolated Android emulator
+        run: |
+          SDK="${ANDROID_HOME:?Android SDK is unavailable}"
+          echo "$SDK/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK/emulator" >> "$GITHUB_PATH"
+          sudo chmod a+rw /dev/kvm
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-35;google_apis;x86_64'
+          printf 'no\n' | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name FoxxDeskAudit --package 'system-images;android-35;google_apis;x86_64' --force
+      - name: Verify install, launch and uninstall
+        run: |
+          mkdir -p evidence
+          emulator -avd FoxxDeskAudit -no-window -no-audio -no-snapshot \
+            -no-boot-anim -gpu swiftshader_indirect > evidence/emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until test "$(adb shell getprop sys.boot_completed | tr -d "\\r")" = 1; do sleep 2; done'
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          readarray -t apks < <(find apk -name '*.apk' -type f)
+          test "${#apks[@]}" -eq 1
+          adb install "${apks[0]}" | tee evidence/install.txt
+          adb shell dumpsys package com.foxxdesk | grep -E 'versionCode=|versionName=' > evidence/version.txt
+          read -r expected_version expected_code < <(python3 -c 'import tomllib; p = tomllib.load(open("foxxdesk.toml", "rb"))["identity"]; print(p["version"], p["android_build"])')
+          grep -F "versionName=$expected_version" evidence/version.txt
+          grep -F "versionCode=$expected_code" evidence/version.txt
+          adb shell am start -W -n com.foxxdesk/.MainActivity | tee evidence/launch.txt
+          grep -F 'Status: ok' evidence/launch.txt
+          adb shell pidof com.foxxdesk
+          adb shell am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.foxxdesk
+          sleep 2
+          adb exec-out screencap -p > evidence/foxxdesk-1.5.5-android-x86_64.png
+          adb uninstall com.foxxdesk | tee evidence/uninstall.txt
+      - name: Upload Android smoke-test evidence
+        if: success() || failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-android-x86_64-smoke
+          path: evidence

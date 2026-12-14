@@ -340,7 +340,7 @@ def audit(path: Path, identity: dict) -> dict:
 
 def render_markdown(reports: list[dict]) -> str:
     columns = ("arquivo", "plataforma", "arquitetura", "formato", "versao", "compilacao",
-               "instalacao", "inicializacao", "rebrand", "assinatura", "funcional", "status")
+               "instalacao", "inicializacao", "rebrand", "assinatura", "funcional", "status", "status_final")
     lines = ["# Auditoria dos artefatos", "", "| " + " | ".join(columns) + " |",
              "| " + " | ".join("---" for _ in columns) + " |"]
     for report in reports:
@@ -402,6 +402,8 @@ def main() -> int:
                 "status": PENDING, "nota": "Required package missing from the build",
                 "referencias_preservadas": {},
             })
+    for report in reports:
+        report["status_final"] = FAIL if report["status"] == FAIL else PENDING
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "artifacts.json").write_text(json.dumps(reports, ensure_ascii=False, indent=2) + "\n")
     (args.output / "artifacts.md").write_text(render_markdown(reports))

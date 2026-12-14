@@ -6,6 +6,8 @@ FoxxDesk is derived from [RustDesk](https://github.com/rustdesk/rustdesk), origi
 
 ## Upstream base
 
+FoxxDesk 1.5.5 incorporates [RustDesk 1.5.5, commit c8fcee54](https://github.com/rustdesk/rustdesk/tree/c8fcee54fa301850cbe22190e0c2dc38ba4f67bf). The upstream gitlink stays at `4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae`. The compatible FoxxDesk branding commit remains `cf7d62dbf7d61913f93cb63d599d844f2991fb2d`.
+
 The 1.5.4 upgrade branch starts from [RustDesk 1.5.4, commit 244a2dc3e](https://github.com/rustdesk/rustdesk/tree/244a2dc3e66453747902824b618f5a73dfd17d80). Its [hbb_common fork](https://github.com/MGuimaraesN/hbb_common/tree/cf7d62dbf7d61913f93cb63d599d844f2991fb2d) adds a branding commit over the pinned upstream revision `4aa4ed2`. The superproject and its submodule retain the recorded upstream history.
 
 FoxxDesk work includes the product branding and platform packaging, configurable Smart CI builds and the Android build recovery tooling. The RustDesk protocol, core remote session features, upstream language translations and support for configuring an ID and relay server come from the upstream code.
