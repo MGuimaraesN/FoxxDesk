@@ -143,7 +143,7 @@ jobs:
             [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
             endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
             gh api "$endpoint" | jq -e --arg title "FoxxDesk ${TAG#foxxdesk-}" \
-              '.draft and .name == $title and .tag_name == "" and (.assets | length == 0)'
+              '.draft and .name == $title and (.tag_name == "" or (.tag_name | test("^untagged-[0-9a-f]+$"))) and (.assets | length == 0)'
             gh api --method PATCH "$endpoint" -f tag_name="$TAG" -F draft=true \
               -f target_commitish="$GITHUB_SHA" -F 'body=@release-notes.md'
           else
