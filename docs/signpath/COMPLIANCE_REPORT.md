@@ -89,10 +89,18 @@ O rascunho 1.5.5 existente tem zero ativos e usa identificação provisória. A 
 ## Estado do repositório
 
 - **Community Profile de 85%.** A API informa ausência de template de issues e de pull requests na branch padrão. Os templates já existem na branch de homologação. Conferir o índice depois da integração aprovada à main. [Community Profile](https://api.github.com/repos/MGuimaraesN/FoxxDesk/community/profile)
-- **Segurança do GitHub.** Reporte privado, secret scanning e push protection ativos. O token padrão de Actions está em leitura, com aprovação de pull requests pelo token desativada. Dependabot está configurado no repositório, mas as atualizações de segurança estavam desabilitadas na API e o CodeQL não foi comprovado como ativo. MFA, proteção de branches e tags, revisão de workflow e configuração SignPath seguem pendentes. [Política de segurança](../../SECURITY.md)
+- **Segurança do GitHub.** Reporte privado, secret scanning e push protection ativos. O token padrão de Actions está em leitura, com aprovação de pull requests pelo token desativada. A API mostrou atualizações automáticas de segurança do Dependabot desabilitadas e CodeQL configurado para Actions, C/C++, Python e Rust, com análises na main. MFA, proteção de branches e tags, revisão de workflow e configuração SignPath seguem pendentes. [Política de segurança](../../SECURITY.md)
 - **Website.** O campo Homepage no GitHub já tem o domínio correto. As páginas pública, privacidade, assinaturas, segurança, downloads e sobre têm versão equivalente em português. DNS e HTTPS públicos dependem da publicação. [Procedimento DNS e HTTPS](WEBSITE.md)
 - **Candidatura.** Campos, descrição em inglês e evidência em [APPLICATION.md](APPLICATION.md). O endereço de e-mail e a origem da descoberta dependem do mantenedor. O formulário e os termos aguardam sua revisão.
 - **Codex for Open Source.** A governança, a documentação bilíngue, o histórico de manutenção e a auditoria oferecem material para uma candidatura. A distribuição 1.5.5 assinada, a disponibilidade pública do site, a revisão da plataforma de hospedagem e a atualização do Community Profile continuam pendentes.
+
+### Triagem inicial de alertas
+
+A consulta de 14 de dezembro de 2026 retornou 140 alertas abertos de code scanning (68 críticos, 50 altos, 22 médios) e 87 do Dependabot (2 críticos, 24 altos, 34 médios, 27 baixos). Esses totais pertencem ao repositório no GitHub. A análise da branch 1.5.5 requer uma execução sobre o commit a distribuir.
+
+- Os 68 críticos do CodeQL na main correspondem a `rust/hard-coded-cryptographic-value`. A inspeção encontrou 66 em módulos de teste de hbb_common e os outros 2 em caminhos que passam strings vazias para sinalizar credenciais ausentes. A revisão dessa regra não confirmou credenciais privadas embutidas.
+- Os dois críticos do Dependabot repetem o mesmo aviso sobre o crate Rust `zip` no Cargo.lock da main e em um backup histórico. O `Cargo.lock` da branch 1.5.5 não contém o crate e o backup não é rastreado nessa branch. O alerta na main continua aberto. [CVE-2026-115905](https://nvd.nist.gov/vuln/detail/CVE-2026-115905)
+- O lockfile da 1.5.5 mantém `crossbeam-channel` em 0.5.15. A triagem de dependências transitivas e dos demais achados CodeQL segue pendente, incluindo alcance e remediação para o build final.
 
 ## Validação e superfície de regressão
 
