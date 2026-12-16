@@ -3501,7 +3501,12 @@ jobs:
           shell: /bin/bash
           install: |
             apt-get update -y
-            apt-get install -y git flatpak flatpak-builder
+            # Jammy's flatpak-builder 1.2 runs appstream-compose, which the 24.08 SDK no longer ships;
+            # 1.4 composes with the SDK's appstreamcli. The Flatpak project's PPA publishes it for 22.04.
+            apt-get install -y git software-properties-common
+            add-apt-repository -y ppa:flatpak/stable
+            apt-get update -y
+            apt-get install -y flatpak 'flatpak-builder=1.4.*'
           run: |
             # disable git safe.directory
             git config --global --add safe.directory "*"
