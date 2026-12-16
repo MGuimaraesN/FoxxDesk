@@ -1,8 +1,0 @@
-Opensourceclient voor externe toegang, gebaseerd op RustDesk.
-
-Gebruik FoxxDesk om geautoriseerde apparaten te bedienen, bestanden over te dragen en eigen ID- en relayservers te gebruiken.
-
-Geef toestemming voor schermdeling en schakel de toegankelijkheidsservice van FoxxDesk in om Android op afstand met aanrakingen of de muis te bedienen.
-
-Downloads en broncode
-https://github.com/MGuimaraesN/FoxxDesk

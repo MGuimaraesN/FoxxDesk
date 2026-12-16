@@ -1,8 +1,0 @@
-基于 RustDesk 的开源远程桌面客户端。
-
-使用 FoxxDesk 访问已获授权的设备、传输文件，并连接自托管的 ID 和中继服务器。
-
-要从其他设备控制 Android，请允许屏幕共享，并启用 FoxxDesk 的无障碍服务以接收触控和鼠标操作。
-
-下载和源代码
-https://github.com/MGuimaraesN/FoxxDesk
