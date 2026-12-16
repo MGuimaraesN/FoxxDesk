@@ -1,11 +1,11 @@
-# Bidrag til RustDesk
+# Bidrag til FoxxDesk
 
-RustDesk er åpene for bidrag fra alle. Her er reglene for de som har lyst til å
+FoxxDesk er åpene for bidrag fra alle. Her er reglene for de som har lyst til å
 hjelpe oss:
 
 ## Bidrag
 
-Bidrag til RustDesk eller deres avhengigheter burde være i form av GitHub pull requests.
+Bidrag til FoxxDesk eller deres avhengigheter burde være i form av GitHub pull requests.
 Hver pull request vill bli sett igjennom av en kjerne bidrager (noen med autoritet til
 å godkjenne endringene) og enten bli sendt til main treet eller respondert med
 tilbakemelding på endringer som er nødvendig. Alle bidrag burde følge dette formate
@@ -25,7 +25,7 @@ Dette er for å hindre duplikat innsats på samme problem.
   (hver commit burde kompilere og bestå tester).
 
 - Commits burde være akkopaniert med en Developer Certificate of Origin
-  (http://developercertificate.org), som indikerer att du (og din arbeidsgiver
+  (https://developercertificate.org), som indikerer att du (og din arbeidsgiver
   i det tilfellet) godkjenner å bli knyttet til vilkårene av [prosjekt lisensen](../LICENCE).
   Ved bruk av git er dette `-s` opsjonen til `git commit`.
 
@@ -43,4 +43,4 @@ https://github.com/rustdesk/rustdesk/blob/master/docs/CODE_OF_CONDUCT.md
 
 ## Kommunikasjon
 
-RustDesk bidragere burker [Discord](https://discord.gg/nDceKgxnkV).
+FoxxDesk bidragere burker [Discord](https://discord.gg/nDceKgxnkV).

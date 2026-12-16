@@ -1,0 +1,22 @@
+// The build wrapper verifies the local manifest before loading this file.
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.dsl.RepositoryHandler
+
+def local = new File(System.getenv('FOXXDESK_MAVEN_FALLBACK'))
+def manifest = new JsonSlurper().parse(new File(local, 'manifest.json'))
+def install = { RepositoryHandler repos ->
+    if (repos.findByName('FoxxDeskVerifiedFallback') != null) return
+    def repo = repos.maven {
+        name = 'FoxxDeskVerifiedFallback'
+        url = local.toURI()
+        content {
+            manifest.coordinates.each { c -> includeVersion(c[0], c[1], c[2]) }
+        }
+        metadataSources { mavenPom(); ignoreGradleMetadataRedirection() }
+    }
+    repos.remove(repo)
+    repos.addFirst(repo)
+}
+gradle.settingsEvaluated { settings ->
+    install(settings.dependencyResolutionManagement.repositories)
+}

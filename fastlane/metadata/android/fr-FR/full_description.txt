@@ -1,11 +1,8 @@
-Une application de bureau à distance open source, l'alternative open source à TeamViewer.
-Code source : https://github.com/rustdesk/rustdesk
-Doc : https://rustdesk.com/docs/en/manual/mobile/
+Client de bureau à distance open source basé sur RustDesk.
 
-Pour qu'un appareil distant puisse contrôler votre appareil Android via la souris ou le toucher, vous devez autoriser RustDesk à utiliser le service "Accessibilité", RustDesk utilise l'API AccessibilityService pour implémenter la télécommande Addroid.
+FoxxDesk permet d’accéder aux appareils autorisés, de transférer des fichiers et de configurer vos propres serveurs d’identification et de relais.
 
-En plus du contrôle à distance, vous pouvez également transférer facilement des fichiers entre des appareils Android et des PC avec RustDesk.
+Pour contrôler Android depuis un autre appareil, autorisez le partage d’écran et activez le service d’accessibilité de FoxxDesk pour les commandes tactiles et la souris.
 
-Vous avez le contrôle total de vos données, sans aucun souci de sécurité. Vous pouvez utiliser notre serveur de rendez-vous/relais, ou l'auto-hébergement, ou écrire votre propre serveur de rendez-vous/relais. Le serveur auto-hébergé est gratuit et open source : https://github.com/rustdesk/rustdesk-server
-
-Veuillez télécharger et installer la version de bureau à partir de : https://rustdesk.com, vous pourrez alors accéder et contrôler votre bureau à partir de votre mobile, ou contrôler votre mobile à partir du bureau.
+Téléchargements et code source
+https://github.com/MGuimaraesN/FoxxDesk

@@ -9,15 +9,15 @@ post_install() {
 	cp /usr/share/foxxdesk/files/foxxdesk.desktop /usr/share/applications/
 	cp /usr/share/foxxdesk/files/foxxdesk-link.desktop /usr/share/applications/
 	systemctl daemon-reload
-	systemctl enable rustdesk
-	systemctl start rustdesk
+	systemctl enable foxxdesk
+	systemctl start foxxdesk
 	update-desktop-database
 }
 
 # arg 1:  the new package version
 # arg 2:  the old package version
 pre_upgrade() {
-    systemctl stop rustdesk || true
+    systemctl stop foxxdesk || true
 }
 
 # arg 1:  the new package version
@@ -27,15 +27,15 @@ post_upgrade() {
 	cp /usr/share/foxxdesk/files/foxxdesk.desktop /usr/share/applications/
 	cp /usr/share/foxxdesk/files/foxxdesk-link.desktop /usr/share/applications/
 	systemctl daemon-reload
-	systemctl enable rustdesk
-	systemctl start rustdesk
+	systemctl enable foxxdesk
+	systemctl start foxxdesk
 	update-desktop-database
 }
 
 # arg 1:  the old package version
 pre_remove() {
-	systemctl stop rustdesk || true
-	systemctl disable rustdesk || true
+	systemctl stop foxxdesk || true
+	systemctl disable foxxdesk || true
 	rm /etc/systemd/system/foxxdesk.service || true
 }
 

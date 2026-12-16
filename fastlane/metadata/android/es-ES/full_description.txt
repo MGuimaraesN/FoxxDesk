@@ -1,0 +1,8 @@
+Cliente de escritorio remoto de código abierto basado en RustDesk.
+
+Usa FoxxDesk para acceder a dispositivos autorizados, transferir archivos y usar tus propios servidores de ID y retransmisión.
+
+Para controlar Android desde otro dispositivo, permite compartir la pantalla y activa el servicio de accesibilidad de FoxxDesk para recibir entradas táctiles y del ratón.
+
+Descargas y código fuente
+https://github.com/MGuimaraesN/FoxxDesk

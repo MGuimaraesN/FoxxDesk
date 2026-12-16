@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://desk.foxxs.site/sitemap.xml

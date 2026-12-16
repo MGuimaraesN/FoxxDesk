@@ -1,11 +1,11 @@
-# RustDesk へのコントリビュート
+# FoxxDesk へのコントリビュート
 
-RustDesk は皆さんからのコントリビュートを歓迎します。ご協力いただける方のガイドラインは
+FoxxDesk は皆さんからのコントリビュートを歓迎します。ご協力いただける方のガイドラインは
 以下の通りです:
 
 ## コントリビューション
 
-RustDesk またはその依存関係へのコントリビュートは、GitHub のプルリクエストの形で行ってください。
+FoxxDesk またはその依存関係へのコントリビュートは、GitHub のプルリクエストの形で行ってください。
 それぞれのプルリクエストは、コアコントリビューター（パッチの適用を許可されている人）によってレビューされ、
 メインツリーに適用されるか、必要な変更についてのフィードバックが与えられます。
 コアコントリビューターからのものであっても、すべてのコントリビューターはこのフォーマットに従うべきです。
@@ -21,7 +21,7 @@ RustDesk またはその依存関係へのコントリビュートは、GitHub �
 - コミットは、各コミットが独立して正しい（すなわち、各コミットがコンパイルされ、テストに合格する）ことを保証しながら、
   可能な限り小さくすべきです。
 
-- コミットには、Developer Certificate of Origin (http://developercertificate.org) の sign-off を添えてください。
+- コミットには、Developer Certificate of Origin (https://developercertificate.org) の sign-off を添えてください。
   これは、あなた（および該当する場合はあなたの雇用主）が [プロジェクトのライセンス](../LICENCE) の条項に拘束されることに
   同意していることを示すものです。git では、これは `git commit` の `-s` オプションを使います。
 
@@ -38,4 +38,4 @@ https://github.com/rustdesk/rustdesk/blob/master/docs/CODE_OF_CONDUCT.md
 
 ## コミュニケーション
 
-RustDesk のコントリビューターは、[Discord](https://discord.gg/nDceKgxnkV) を良く使っています。
+FoxxDesk のコントリビューターは、[Discord](https://discord.gg/nDceKgxnkV) を良く使っています。

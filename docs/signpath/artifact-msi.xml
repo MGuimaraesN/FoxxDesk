@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <msi-file path="foxxdesk-${version}-x86_64.msi" subject="FoxxDesk Installer" author="MGN Systems">
+      <pe-file path="FoxxDesk.exe" product-name="FoxxDesk" product-version="${version}" file-version="${version}"
+               company-name="MGN Systems" original-filename="foxxdesk.exe">
+        <authenticode-sign />
+      </pe-file>
+      <authenticode-sign />
+    </msi-file>
+    <msi-file path="foxxdesk-${version}-aarch64.msi" subject="FoxxDesk Installer" author="MGN Systems">
+      <pe-file path="FoxxDesk.exe" product-name="FoxxDesk" product-version="${version}" file-version="${version}"
+               company-name="MGN Systems" original-filename="foxxdesk.exe">
+        <authenticode-sign />
+      </pe-file>
+      <authenticode-sign />
+    </msi-file>
+  </zip-file>
+</artifact-configuration>
