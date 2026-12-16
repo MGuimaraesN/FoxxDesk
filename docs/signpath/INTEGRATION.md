@@ -22,7 +22,7 @@ A preparação segue os [termos da SignPath Foundation](https://signpath.org/ter
 
 ## Execução de validação
 
-No workflow **FoxxDesk Build**, usar a branch protegida aprovada e os parâmetros `build_mode=custom`, `targets=windows`, `smart_cache=false`, `upload_artifact=true`, `signpath_msi=true` e `publish_release=false`. A execução precisa ser nova. O job copia os MSIs x64 e ARM64 do próprio run após inspeção estática. O ID do upload é passado diretamente à action oficial fixada por commit. A aprovação ocorre primeiro no ambiente GitHub e, para cada solicitação, no serviço SignPath.
+No workflow **FoxxDesk Build**, usar a branch protegida aprovada e os parâmetros `build_mode=custom`, `targets=windows`, `smart_cache=false`, `signpath_msi=true` e `publish_release=false`. A execução precisa ser nova. O job copia os MSIs x64 e ARM64 do próprio run após inspeção estática. O ID do upload é passado diretamente à action oficial fixada por commit. A aprovação ocorre primeiro no ambiente GitHub e, para cada solicitação, no serviço SignPath.
 
 O piloto desabilita o assinador legado durante a compilação. O pacote de saída de validação inclui os dois MSIs e `authenticode.json`. O script verifica o certificado atribuído, o nome do signatário, o timestamp e a cadeia aceita pelo Windows. Os testes e checksums da release precisam usar os bytes após a assinatura. Capturas e logs de instalação de bytes anteriores não servem de evidência para o novo pacote.
 
@@ -40,7 +40,7 @@ O piloto desabilita o assinador legado durante a compilação. O pacote de saíd
 
 O inventário deve identificar proprietário, revisão, licença e hash de cada insumo. Para o cache e binários de terceiros, use os [requisitos de origem](https://docs.signpath.io/origin-verification/) e os [requisitos de licenciamento](https://signpath.org/terms). A capacidade de redistribuir um componente não comprova que ele se enquadra na assinatura OSS. A liberação exige confirmação específica sobre Sciter, Amyuni e binários de impressão.
 
-O job `verify-release-windows` exige os cinco pacotes Windows do mesmo run, assinatura pública válida, timestamp e o certificado aprovado. `complete-draft` compara a evidência Authenticode e os hashes com a auditoria dos arquivos que pretende anexar. O piloto produz evidência de validação, sem preencher o draft automaticamente. Integrar a assinatura dos EXEs e MSIs no build full quando o escopo estiver aprovado.
+Na publicação, o job `authenticode` de [foxxdesk-publish.yml](../../.github/workflows/foxxdesk-publish.yml) verifica cada pacote Windows no Windows: assinatura pública válida, timestamp e o certificado aprovado. Só os arquivos aprovados, com o mesmo SHA-256 da verificação e da auditoria estática, são anexados à release; sem `FOXXDESK_WINDOWS_CERT_SHA256`, os pacotes Windows ficam pendentes. O piloto produz evidência de validação, sem anexar arquivos à release. Integrar a assinatura dos EXEs e MSIs no build full quando o escopo estiver aprovado.
 
 ## Atribuição após aprovação
 

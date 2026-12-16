@@ -366,6 +366,21 @@ def audit(path: Path, identity: dict) -> dict:
     return report
 
 
+def required_packages(version: str) -> set[str]:
+    """The complete distribution matrix: 26 packages."""
+    return {
+        *(f"foxxdesk-{version}-{arch}.{extension}" for arch in ("x86_64", "aarch64") for extension in ("exe", "msi", "dmg", "deb")),
+        *(f"foxxdesk-{version}-0.{arch}{suffix}.rpm" for arch in ("x86_64", "aarch64") for suffix in ("", "-suse")),
+        *(f"foxxdesk-{version}-{arch}.AppImage" for arch in ("x86_64", "aarch64")),
+        *(f"foxxdesk-{version}-{arch}.flatpak" for arch in ("x86_64", "aarch64", "x86_64-sciter")),
+        *(f"foxxdesk-{version}-{arch}.apk" for arch in ("aarch64", "armv7", "x86_64", "universal")),
+        *(f"foxxdesk-{version}-{arch}-sciter.deb" for arch in ("x86_64", "armv7")),
+        f"foxxdesk-{version}-0-x86_64.pkg.tar.zst",
+        f"foxxdesk-{version}-riscv64.deb",
+        f"foxxdesk-{version}-x86-sciter.exe",
+    }
+
+
 def render_markdown(reports: list[dict]) -> str:
     columns = ("arquivo", "plataforma", "arquitetura", "formato", "versao", "compilacao",
                "instalacao", "inicializacao", "rebrand", "assinatura", "funcional", "status", "status_final")
@@ -403,20 +418,8 @@ def main() -> int:
         names.add(path.name)
         reports.append(report)
     if args.full:
-        version = identity["version"]
         names_required = {
-            *(f"foxxdesk-{version}-{arch}.{extension}" for arch in ("x86_64", "aarch64") for extension in ("exe", "msi", "dmg", "deb")),
-            *(f"foxxdesk-{version}-0.{arch}{suffix}.rpm" for arch in ("x86_64", "aarch64") for suffix in ("", "-suse")),
-            *(f"foxxdesk-{version}-{arch}.AppImage" for arch in ("x86_64", "aarch64")),
-            *(f"foxxdesk-{version}-{arch}.flatpak" for arch in ("x86_64", "aarch64", "x86_64-sciter")),
-            *(f"foxxdesk-{version}-{arch}.apk" for arch in ("aarch64", "armv7", "x86_64", "universal")),
-            *(f"foxxdesk-{version}-{arch}-sciter.deb" for arch in ("x86_64", "armv7")),
-            f"foxxdesk-{version}-0-x86_64.pkg.tar.zst",
-            f"foxxdesk-{version}-riscv64.deb",
-            f"foxxdesk-{version}-x86-sciter.exe",
-        }
-        names_required = {
-            name for name in names_required
+            name for name in required_packages(identity["version"])
             if not args.platform or (name.endswith(".dmg")) == (args.platform == "macOS")
         }
         normalized = {name.removesuffix("-signed.apk") + ".apk" if name.endswith("-signed.apk") else name for name in names}

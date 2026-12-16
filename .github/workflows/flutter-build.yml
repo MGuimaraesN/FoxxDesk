@@ -34,6 +34,12 @@ on:
       skip-legacy-signing:
         type: boolean
         default: false
+      # Publish each platform group's packages to the existing release named by upload-tag as soon as
+      # that group finishes (see foxxdesk-publish.yml). Independent of publish-release, which drives
+      # the upstream per-job uploads.
+      publish-packages:
+        type: boolean
+        default: false
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -3536,6 +3542,131 @@ jobs:
           name: foxxdesk-flatpak-${{ matrix.job.arch }}${{ matrix.job.suffix }}
           path: flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
           if-no-files-found: error
+
+  # One publication per platform group, each waiting only for its own build jobs.
+
+  publish-windows:
+    needs: [build-for-windows-flutter]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-for-windows-flutter.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: windows
+      pattern: "foxxdesk-package-windows-flutter-*"
+      tag: ${{ inputs.upload-tag }}
+      authenticode: true
+
+  publish-windows-sciter:
+    needs: [build-for-windows-sciter]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-for-windows-sciter.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: windows-sciter
+      pattern: "foxxdesk-package-windows-sciter-*"
+      tag: ${{ inputs.upload-tag }}
+      authenticode: true
+
+  publish-macos:
+    needs: [build-for-macOS]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-for-macOS.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: macos
+      pattern: "foxxdesk-package-macos-*"
+      tag: ${{ inputs.upload-tag }}
+      runner: macos-15
+
+  publish-android:
+    needs: [build-rustdesk-android]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-rustdesk-android.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: android
+      pattern: "foxxdesk-package-android-{aarch64,armv7,x86_64}"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-android-universal:
+    needs: [build-rustdesk-android-universal]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-rustdesk-android-universal.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: android-universal
+      pattern: "foxxdesk-package-android-universal"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-linux:
+    needs: [build-rustdesk-linux]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-rustdesk-linux.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: linux
+      pattern: "foxxdesk-package-linux-{x86_64,aarch64}*"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-linux-riscv64:
+    needs: [build-rustdesk-linux-riscv64]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-rustdesk-linux-riscv64.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: linux-riscv64
+      pattern: "foxxdesk-package-linux-riscv64"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-linux-sciter:
+    needs: [build-rustdesk-linux-sciter]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-rustdesk-linux-sciter.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: linux-sciter
+      pattern: "foxxdesk-package-linux-sciter-*"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-appimage:
+    needs: [build-appimage]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-appimage.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: appimage
+      pattern: "foxxdesk-package-appimage-*"
+      tag: ${{ inputs.upload-tag }}
+
+  publish-flatpak:
+    needs: [build-flatpak]
+    if: ${{ !cancelled() && inputs.publish-packages && needs.build-flatpak.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: flatpak
+      pattern: "foxxdesk-package-flatpak-*"
+      tag: ${{ inputs.upload-tag }}
 
   build-rustdesk-web:
     if: ${{ false }}

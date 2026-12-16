@@ -4,7 +4,9 @@ param(
     [Parameter(Mandatory)] [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+$')] [string] $Version,
     [string] $Report = 'authenticode.json',
     [switch] $MsiOnly,
-    [switch] $Unsigned
+    [switch] $Unsigned,
+    # Accept any non-empty part of the expected set, for per-package publication.
+    [switch] $Subset
 )
 
 $ErrorActionPreference = 'Stop'
@@ -14,6 +16,9 @@ if (!$MsiOnly) {
     $expected += "foxxdesk-$Version-aarch64.exe", "foxxdesk-$Version-x86_64.exe", "foxxdesk-$Version-x86-sciter.exe"
 }
 $files = @(Get-ChildItem -LiteralPath $Packages -Recurse -File -Force)
+if ($Subset -and $files.Count -gt 0) {
+    $expected = @($expected | Where-Object { $_ -cin @($files.Name) })
+}
 if ($files.Count -ne $expected.Count -or
     (Compare-Object -ReferenceObject $expected -DifferenceObject @($files.Name) -CaseSensitive) -or
     ($files | Where-Object { $_.Attributes -band [IO.FileAttributes]::ReparsePoint })) {

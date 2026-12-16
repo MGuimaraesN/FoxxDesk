@@ -3,58 +3,47 @@ name: FoxxDesk Build
 on:
   workflow_dispatch:
     inputs:
-      release_draft_id:
-        description: "Optional numeric ID of the prepared, untagged FoxxDesk draft"
-        type: string
-        default: ""
-      desktop_smoke_run:
-        description: "Build run ID for a Windows or macOS package smoke test"
-        type: string
-        default: ""
-      desktop_smoke_platform:
-        description: "Desktop package to smoke-test"
-        type: choice
-        options: [windows-flutter-x86_64, windows-flutter-aarch64, windows-sciter-x86, macos-x86_64, macos-aarch64]
-        default: windows-flutter-x86_64
-      android_smoke_run:
-        description: "Build run ID for an isolated x86-64 Android install and launch check"
-        type: string
-        default: ""
       build_mode:
-        description: "fast = Windows, Linux, Android; custom = selected groups; full = all existing targets"
+        description: "fast = Windows, Linux, Android; custom = the groups in targets; full = every package"
         type: choice
         options: [fast, custom, full]
         default: fast
       targets:
-        description: "Custom groups, comma-separated: windows,linux,linux-sciter,android,macos,ios,riscv64,appimage,flatpak"
-        type: string
-        default: "linux-sciter"
-      smart_cache:
-        description: "Reuse GHCR Linux builders and native dependency caches (test only)"
-        type: boolean
-        default: true
-      publish_release:
-        description: "Prepare a draft prerelease (full, clean build only)"
-        type: boolean
-        default: false
-      upload_artifact:
-        description: "Generate and upload platform artifacts"
-        type: boolean
-        default: true
-      upload_tag:
-        description: "Existing FoxxDesk tag (required for a draft prerelease)"
+        description: "custom only: comma-separated groups from windows,linux,linux-sciter,android,macos,ios,riscv64,appimage,flatpak"
         type: string
         default: ""
+      publish_release:
+        description: "Publish each package to the release of this commit as soon as it passes its checks"
+        type: boolean
+        default: false
+      release_tag:
+        description: "Optional. Empty picks foxxdesk-<version>, or the next foxxdesk-<version>-<n> when that tag is another commit"
+        type: string
+        default: ""
+      smart_cache:
+        description: "Reuse cached builders and dependencies (ignored when publishing)"
+        type: boolean
+        default: true
       signpath_msi:
         description: "Submit the two Windows MSIs for human-approved SignPath validation"
         type: boolean
         default: false
+      smoke_run:
+        description: "Optional. Smoke-test a package from this earlier build run instead of building"
+        type: string
+        default: ""
+      smoke_platform:
+        description: "Package to smoke-test from smoke_run"
+        type: choice
+        options: [windows-flutter-x86_64, windows-flutter-aarch64, windows-sciter-x86, macos-x86_64, macos-aarch64, android-x86_64]
+        default: windows-flutter-x86_64
 
 permissions:
   contents: read
 
 concurrency:
-  group: foxxdesk-build-${{ inputs.publish_release && inputs.upload_tag || github.run_id }}
+  # Runs that publish the same commit share one release, so they queue instead of racing.
+  group: foxxdesk-build-${{ inputs.publish_release && github.sha || github.run_id }}
   cancel-in-progress: false
 
 defaults:
@@ -63,7 +52,7 @@ defaults:
 
 jobs:
   check:
-    if: inputs.android_smoke_run == '' && inputs.desktop_smoke_run == ''
+    if: inputs.smoke_run == ''
     runs-on: ubuntu-22.04
     permissions:
       contents: read
@@ -72,28 +61,19 @@ jobs:
       TARGETS: ${{ inputs.targets }}
       SMART: ${{ inputs.smart_cache }}
       RELEASE: ${{ inputs.publish_release }}
-      UPLOAD: ${{ inputs.upload_artifact }}
       SIGNPATH_MSI: ${{ inputs.signpath_msi }}
       SIGNPATH_ENABLED: ${{ vars.SIGNPATH_ENABLED }}
       PROTECTED_REF: ${{ github.ref_protected }}
-      WINDOWS_CERT_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
     steps:
       - name: Validate requested mode
         shell: bash
         run: |
           python3 - <<'PYVALID'
           import os
-          import re
           mode=os.environ['MODE']; targets=os.environ['TARGETS'].split(',')
           allowed={'windows','linux','linux-sciter','android','macos','ios','riscv64','appimage','flatpak'}
           if mode == 'custom' and (not targets or not set(targets)<=allowed or len(targets)!=len(set(targets))):
               raise SystemExit('Use exact comma-separated groups, without spaces or duplicates')
-          if os.environ['UPLOAD'] != 'true':
-              raise SystemExit('This manual workflow requires upload_artifact=true; use upstream CI for no-artifact checks')
-          if os.environ['RELEASE']=='true' and (mode!='full' or os.environ['SMART']=='true'):
-              raise SystemExit('Release requires full mode and smart_cache=false')
-          if os.environ['RELEASE'] == 'true' and not re.fullmatch(r"[A-Fa-f0-9]{64}", os.environ["WINDOWS_CERT_SHA256"]):
-              raise SystemExit('Release requires the approved Windows distribution certificate hash')
           if os.environ['SIGNPATH_MSI'] == 'true':
               if (mode != 'custom' or targets != ['windows'] or os.environ['SMART'] != 'false'
                   or os.environ['RELEASE'] != 'false'):
@@ -107,71 +87,46 @@ jobs:
   prepare-release:
     if: inputs.publish_release
     needs: [check]
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     outputs:
-      tag: ${{ steps.draft.outputs.tag }}
+      tag: ${{ steps.release.outputs.tag }}
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.upload_tag }}
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
+          submodules: recursive
 
-      - name: Validate the tag and build version
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+
+      - name: Archive the source with the submodule
         run: |
-          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
-            echo "::error::Dispatch this build on the exact tag supplied in upload_tag."
-            exit 1
-          fi
-          python3 - <<'PY'
-          import os
-          import re
-          from pathlib import Path
+          source_dir="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$source_dir"
+          mkdir -p "$source_dir/libs/hbb_common"
+          git -C libs/hbb_common archive HEAD | tar -x -C "$source_dir/libs/hbb_common"
+          mkdir -p release-assets
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("foxxdesk.toml", "rb"))["identity"]["version"])')"
+          tar --sort=name --numeric-owner --owner=0 --group=0 \
+            --mtime="@$(git log -1 --format=%ct)" -C "$source_dir" -cf - . \
+            | gzip -n > "release-assets/foxxdesk-$version-source-${GITHUB_SHA::12}.tar.gz"
 
-          tag = os.environ["TAG"]
-          versions = [
-              re.search(r'^version = "(\d+\.\d+\.\d+)"$', Path("Cargo.toml").read_text(), re.M),
-              re.search(r'^version: (\d+\.\d+\.\d+)\+\d+$', Path("flutter/pubspec.yaml").read_text(), re.M),
-              re.search(r'^  VERSION: "(\d+\.\d+\.\d+)"$', Path(".github/workflows/flutter-build.yml").read_text(), re.M),
-          ]
-          if not all(versions) or len({version.group(1) for version in versions}) != 1:
-              raise SystemExit("Cargo, Flutter and the platform workflow must have the same version")
-          version = versions[0].group(1)
-          if not re.fullmatch(rf"foxxdesk-{re.escape(version)}(?:-[1-9][0-9]*)?", tag):
-              raise SystemExit(f"Use a new foxxdesk-{version} or foxxdesk-{version}-<build> tag")
-          PY
-          resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
-          test "$resolved_sha" = "$GITHUB_SHA"
-
-      - name: Create the draft prerelease
-        id: draft
+      - name: Create or reuse the release of this commit
+        id: release
         env:
-          DRAFT_ID: ${{ inputs.release_draft_id }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" > releases.json
-          if ! jq -e --arg tag "$TAG" 'all(.[][]; .tag_name != $tag)' releases.json > /dev/null; then
-            echo "::error::A release or draft already exists for $TAG."
-            exit 1
-          fi
-          printf 'Built from commit `%s`.\n\n[Build run](%s/%s/actions/runs/%s)\n\n' \
-            "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.md
-          printf '%s\n\n' '[Code signing policy](https://desk.foxxs.site/code-signing/) · [Privacy policy](https://desk.foxxs.site/privacy/)' >> release-notes.md
-          if [[ -n "$DRAFT_ID" ]]; then
-            [[ "$DRAFT_ID" =~ ^[0-9]+$ ]]
-            endpoint="repos/$GITHUB_REPOSITORY/releases/$DRAFT_ID"
-            gh api "$endpoint" | jq -e --arg title "FoxxDesk ${TAG#foxxdesk-}" \
-              '.draft and .name == $title and (.tag_name == "" or (.tag_name | test("^untagged-[0-9a-f]+$"))) and (.assets | length == 0)'
-            gh api --method PATCH "$endpoint" -f tag_name="$TAG" -F draft=true \
-              -f target_commitish="$GITHUB_SHA" -F 'body=@release-notes.md'
-          else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
-              --draft --prerelease --title "FoxxDesk ${TAG#foxxdesk-}" \
-              --generate-notes --notes-file release-notes.md
-          fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("foxxdesk.toml", "rb"))["identity"]["version"])')"
+          documents=(LICENCE CHANGELOG.md)
+          for document in "docs/RELEASE-$version.md" "docs/COMPATIBILITY-$version.md" "docs/AUDITORIA-$version.md" "docs/ARTEFATOS-$version.md"; do
+            if [[ -f "$document" ]]; then documents+=("$document"); fi
+          done
+          python3 scripts/foxxdesk_release.py prepare --tag "$RELEASE_TAG" release-assets/* "${documents[@]}"
 
   build:
     needs: [check, prepare-release]
@@ -187,22 +142,24 @@ jobs:
     uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
-      upload-artifact: ${{ inputs.upload_artifact }}
-      upload-tag: ${{ inputs.upload_tag }}
+      upload-artifact: true
+      upload-tag: ${{ needs.prepare-release.outputs.tag }}
       publish-update-metadata: false
       build-mode: ${{ inputs.build_mode }}
       targets: ${{ inputs.targets }}
-      smart-cache: ${{ inputs.smart_cache }}
+      smart-cache: ${{ inputs.smart_cache && !inputs.publish_release }}
       publish-release: ${{ inputs.publish_release }}
-      collect-packages: ${{ inputs.upload_artifact }}
-      draft-release: ${{ inputs.publish_release }}
+      collect-packages: true
+      # FoxxDesk publishes through the audited per-group jobs (publish-packages) instead of the
+      # upstream per-job uploads, which draft-release turns off.
+      draft-release: true
+      publish-packages: ${{ inputs.publish_release }}
       skip-legacy-signing: ${{ inputs.signpath_msi }}
 
   audit-packages:
     needs: [build]
     if: >-
-      !cancelled() && inputs.upload_artifact && inputs.build_mode == 'full' &&
-      needs.build.result != 'skipped'
+      !cancelled() && inputs.build_mode == 'full' && needs.build.result != 'skipped'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     permissions:
@@ -221,7 +178,7 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
       - name: Install package inspection tools
@@ -367,38 +324,13 @@ jobs:
             authenticode.json
           if-no-files-found: error
 
-  verify-release-windows:
-    needs: [build, audit-packages]
-    if: inputs.publish_release
-    runs-on: windows-2022
+  finalize-release:
+    needs: [prepare-release, build]
+    if: ${{ !cancelled() && needs.prepare-release.result == 'success' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      FOX_SIGNER_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
-      TAG: ${{ inputs.upload_tag }}
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: foxxdesk-package-windows-*
-          path: windows-packages
-      - name: Verify the trusted Windows distribution signatures
-        shell: pwsh
-        run: |
-          $version = $env:TAG -replace '^foxxdesk-', '' -replace '-[0-9]+$', ''
-          ./scripts/verify_foxxdesk_authenticode.ps1 -Packages windows-packages -Version $version -Report authenticode.json
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: foxxdesk-release-authenticode
-          path: authenticode.json
-          if-no-files-found: error
-
-  complete-draft:
-    needs: [prepare-release, build, audit-packages, verify-release-windows]
-    if: inputs.publish_release
-    runs-on: ubuntu-22.04
     permissions:
+      actions: read
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
@@ -407,114 +339,27 @@ jobs:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
           persist-credentials: false
-          submodules: recursive
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
-
-      - name: Download source SBOM
+      - name: Download the publication records
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: foxxdesk-sbom
-          path: release-assets
-
-      - name: Download the audited packages
+          pattern: foxxdesk-release-status-*
+          path: status
+      - name: Download the source SBOM
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          pattern: foxxdesk-package-*
-          path: packages
-
-      - name: Download the audit evidence
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: foxxdesk-audit-*
-          path: audits
-
-      - name: Download Windows signature evidence
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: foxxdesk-release-authenticode
-          path: release-assets
-
-      - name: Verify the approved package digests
+          pattern: foxxdesk-sbom
+          path: sbom
+      - name: Write SHA256SUMS and the package status of the release
         run: |
-          python3 - <<'PY'
-          import hashlib
-          import json
-          import os
-          from pathlib import Path
-          import shutil
-
-          records = [record for report in Path("audits").glob("*/artifacts.json")
-                     for record in json.loads(report.read_text())]
-          packages = [path for path in Path("packages").glob("*/*") if path.is_file()]
-          by_name = {path.name: path for path in packages}
-          if not records or len(records) != len(packages) or len(by_name) != len(packages):
-              raise SystemExit("The audit record and package set differ")
-          if {record["arquivo"] for record in records} != set(by_name):
-              raise SystemExit("Package names differ from the audited files")
-          windows = {record["arquivo"]: record["sha256"] for record in records
-                     if record["plataforma"] == "Windows"}
-          authenticode = json.loads(Path("release-assets/authenticode.json").read_text())
-          signed = {record["name"]: record["sha256"] for record in authenticode["files"]
-                    if record["status"] == "Valid"}
-          if (len(windows) != 5 or len(authenticode["files"]) != 5 or windows != signed
-                  or authenticode["repository"] != os.environ["GITHUB_REPOSITORY"]
-                  or authenticode["commit"] != os.environ["GITHUB_SHA"]
-                  or str(authenticode["run_id"]) != os.environ["GITHUB_RUN_ID"]
-                  or str(authenticode["run_attempt"]) != os.environ["GITHUB_RUN_ATTEMPT"]):
-              raise SystemExit("Windows packages need valid Authenticode evidence from this run")
-          android = [record for record in records if record["formato"] == "APK"]
-          if not android or any(record["assinatura"] != "APROVADO" for record in android):
-              raise SystemExit("Each release APK must have a verified distribution certificate")
-          certificates = {tuple(sorted(record["certificados_sha256"])) for record in android}
-          if len(certificates) != 1 or not next(iter(certificates)):
-              raise SystemExit("Android releases must use the same signing certificate for every ABI")
-          for record in records:
-              path = by_name[record["arquivo"]]
-              with path.open("rb") as file:
-                  digest = hashlib.file_digest(file, "sha256").hexdigest()
-              if digest != record["sha256"] or record["status"] != "APROVADO":
-                  raise SystemExit(f"Package did not pass integrity verification: {path.name}")
-              shutil.copy2(path, Path("release-assets") / path.name)
-          for report in Path("audits").glob("*/artifacts.*"):
-              shutil.copy2(report, Path("release-assets") / f"{report.parent.name}{report.suffix}")
-          PY
-
-      - name: Archive the source from the tagged checkout
-        run: |
-          source_dir="$(mktemp -d)"
-          git archive HEAD | tar -x -C "$source_dir"
-          mkdir -p "$source_dir/libs/hbb_common"
-          git -C libs/hbb_common archive HEAD | tar -x -C "$source_dir/libs/hbb_common"
-          tar --sort=name --numeric-owner --owner=0 --group=0 \
-            --mtime="@$(git log -1 --format=%ct)" -C "$source_dir" -cf - . \
-            | gzip -n > "release-assets/$TAG-source.tar.gz"
-
-      - name: Attach release metadata and SHA-256 manifest
-        run: |
-          release_id="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" \
-            | jq -r --arg tag "$TAG" 'map(.[]) | map(select(.draft and .tag_name == $tag)) | if length == 1 then .[0].id else empty end')"
-          test -n "$release_id"
-          resolved_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
-          test "$resolved_sha" = "$GITHUB_SHA"
-          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' release-assets/foxxdesk.sbom.json > /dev/null
-          documents=(LICENCE CHANGELOG.md)
-          version="${TAG#foxxdesk-}"
-          version="${version%%-*}"
-          for document in "docs/RELEASE-$version.md" "docs/COMPATIBILITY-$version.md" "docs/AUDITORIA-$version.md" "docs/ARTEFATOS-$version.md"; do
-            if [[ -f "$document" ]]; then documents+=("$document"); fi
-          done
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/* "${documents[@]}"
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases/$release_id/assets" \
-            | python3 scripts/foxxdesk_release_checksums.py > release-assets/SHA256SUMS
-          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" release-assets/SHA256SUMS
-          printf '[Review the draft release](%s/%s/releases/tag/%s)\n' \
-            "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p status sbom
+          mapfile -t sbom < <(find sbom -name foxxdesk.sbom.json -type f)
+          python3 scripts/foxxdesk_release.py finalize --tag "$TAG" --status-dir status "${sbom[@]}"
 
   android-smoke:
-    if: inputs.android_smoke_run != ''
+    if: inputs.smoke_run != '' && inputs.smoke_platform == 'android-x86_64'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -527,7 +372,7 @@ jobs:
       - name: Locate the Android artifact in the selected build
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ inputs.android_smoke_run }}
+          BUILD_RUN: ${{ inputs.smoke_run }}
         run: |
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
@@ -578,8 +423,8 @@ jobs:
           path: evidence
 
   desktop-smoke:
-    if: inputs.desktop_smoke_run != ''
-    runs-on: ${{ fromJSON('{"windows-flutter-x86_64":"windows-2022","windows-flutter-aarch64":"windows-11-arm","windows-sciter-x86":"windows-2022","macos-x86_64":"macos-15-intel","macos-aarch64":"macos-15"}')[inputs.desktop_smoke_platform] }}
+    if: inputs.smoke_run != '' && inputs.smoke_platform != 'android-x86_64'
+    runs-on: ${{ fromJSON('{"windows-flutter-x86_64":"windows-2022","windows-flutter-aarch64":"windows-11-arm","windows-sciter-x86":"windows-2022","macos-x86_64":"macos-15-intel","macos-aarch64":"macos-15"}')[inputs.smoke_platform] }}
     permissions:
       contents: read
       actions: read
@@ -592,8 +437,8 @@ jobs:
         id: packages
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_RUN: ${{ inputs.desktop_smoke_run }}
-          PACKAGE: ${{ inputs.desktop_smoke_platform }}
+          BUILD_RUN: ${{ inputs.smoke_run }}
+          PACKAGE: ${{ inputs.smoke_platform }}
         run: |
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
@@ -632,7 +477,7 @@ jobs:
       - name: Check Windows MSI installation and uninstall
         if: >-
           !cancelled() && steps.packages.outcome == 'success' && runner.os == 'Windows' &&
-          startsWith(inputs.desktop_smoke_platform, 'windows-flutter-')
+          startsWith(inputs.smoke_platform, 'windows-flutter-')
         shell: pwsh
         run: |
           New-Item -Force -ItemType Directory evidence | Out-Null
@@ -681,5 +526,5 @@ jobs:
         if: success() || failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: foxxdesk-desktop-smoke-${{ inputs.desktop_smoke_platform }}
+          name: foxxdesk-desktop-smoke-${{ inputs.smoke_platform }}
           path: evidence/

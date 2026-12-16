@@ -1,0 +1,123 @@
+name: FoxxDesk package publication
+
+# Called once per platform group, right after that group's build jobs, so a failure elsewhere
+# never holds back the packages that are ready. Each file is audited, checked against the signing
+# policy and uploaded on its own; scripts/foxxdesk_release.py documents the rules.
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Status record name
+        type: string
+        required: true
+      pattern:
+        description: Artifact name glob of the group's packages
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      runner:
+        description: macOS packages are inspected with hdiutil and need a macOS runner
+        type: string
+        default: ubuntu-24.04
+      authenticode:
+        description: Verify Windows signatures on Windows before publication
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  authenticode:
+    if: inputs.authenticode && vars.FOXXDESK_WINDOWS_CERT_SHA256 != ''
+    runs-on: windows-2022
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ${{ inputs.pattern }}
+          path: packages
+      - name: Verify each Windows package
+        shell: pwsh
+        env:
+          FOX_SIGNER_SHA256: ${{ vars.FOXXDESK_WINDOWS_CERT_SHA256 }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $version = $env:TAG -replace '^foxxdesk-', '' -replace '-[0-9]+$', ''
+          $records = [ordered] @{}
+          foreach ($file in @(Get-ChildItem packages -Recurse -File -ErrorAction SilentlyContinue)) {
+            $directory = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "authenticode-$($file.Name)")
+            Copy-Item -LiteralPath $file.FullName -Destination $directory
+            $sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            try {
+              ./scripts/verify_foxxdesk_authenticode.ps1 -Packages $directory -Version $version -Subset -Report (Join-Path $env:RUNNER_TEMP "$($file.Name).json")
+              $records[$file.Name] = [ordered] @{ valid = $true; sha256 = $sha256 }
+            } catch {
+              $records[$file.Name] = [ordered] @{ valid = $false; sha256 = $sha256; reason = "$_" }
+            }
+          }
+          [ordered] @{ configured = $true; commit = $env:GITHUB_SHA; files = $records } |
+            ConvertTo-Json -Depth 4 | Set-Content -LiteralPath authenticode.json -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-authenticode-${{ inputs.name }}
+          path: authenticode.json
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [authenticode]
+    if: ${{ !cancelled() && needs.authenticode.result != 'failure' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - name: Install package inspection tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cpio flatpak libimage-exiftool-perl msitools osslsigncode ostree rpm rpm2cpio squashfs-tools zstd
+      - name: Download the group's packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ${{ inputs.pattern }}
+          path: packages
+      - name: Download the Windows signature results
+        if: needs.authenticode.result == 'success'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: foxxdesk-authenticode-${{ inputs.name }}
+          path: authenticode
+      - name: Audit and publish each eligible package
+        env:
+          TAG: ${{ inputs.tag }}
+          NAME: ${{ inputs.name }}
+        run: |
+          mkdir -p packages status
+          python3 scripts/foxxdesk_release.py publish --tag "$TAG" --packages packages \
+            --status "status/$NAME.json" --authenticode authenticode/authenticode.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: foxxdesk-release-status-${{ inputs.name }}
+          path: status/
+          if-no-files-found: ignore
+          overwrite: true

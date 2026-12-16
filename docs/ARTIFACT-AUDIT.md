@@ -34,10 +34,10 @@ Os relatórios JSON e Markdown distinguem checks estáticos de instalação, ini
 
 Nome antigo em rótulo de produto, pacote Android, editor do instalador, texto institucional ou site oficial é falha de identidade. O scanner procura marcadores indevidos conhecidos em ASCII e UTF-16 e indica padrões de chaves privadas sem imprimir valores. Outros resíduos pedem revisão no contexto do arquivo e da tela.
 
-`status` representa a inspeção estática, usada pelo workflow para decidir se pode anexar os arquivos. `status_final` fica pendente até a revisão de instalação, inicialização, assinatura e testes funcionais. A publicação exige a aprovação do mantenedor.
+`status` representa a inspeção estática, usada pelo workflow para decidir se pode anexar os arquivos. `status_final` fica pendente até a revisão de instalação, inicialização, assinatura e testes funcionais. Na publicação, cada pacote aprovado nessa inspeção e na política de assinatura é anexado à release assim que o seu grupo termina; os demais ficam listados como pendentes, com o motivo, nas notas da pré-release.
 
-Para um APK x86-64 de uma execução anterior, o dispatch **FoxxDesk Build** aceita `android_smoke_run` com o ID da execução. Nesse modo o workflow só baixa o APK selecionado, inicia um emulador isolado, inspeciona a versão e testa instalação, abertura e desinstalação. A evidência é publicada como artefato de CI.
+Para um APK x86-64 de uma execução anterior, o dispatch **FoxxDesk Build** aceita `smoke_run` com o ID da execução e `smoke_platform=android-x86_64`. Nesse modo o workflow só baixa o APK selecionado, inicia um emulador isolado, inspeciona a versão e testa instalação, abertura e desinstalação. A evidência é publicada como artefato de CI.
 
-Os parâmetros `desktop_smoke_run` e `desktop_smoke_platform` selecionam um candidato Windows ou macOS já gerado. O runner nativo abre o aplicativo, coleta metadados e verifica o MSI ou DMG quando aplicável. Rodadas distintas devem ser usadas para x86, x64 e ARM64 no Windows e para Intel e Apple Silicon no macOS.
+Os parâmetros `smoke_run` e `smoke_platform` selecionam um candidato Windows ou macOS já gerado. O runner nativo abre o aplicativo, coleta metadados e verifica o MSI ou DMG quando aplicável. Rodadas distintas devem ser usadas para x86, x64 e ARM64 no Windows e para Intel e Apple Silicon no macOS.
 
-O anexo de APKs ao rascunho exige a verificação de assinatura e o mesmo certificado de distribuição em todas as ABIs. Os APKs de depuração continuam disponíveis como artefatos da execução para validação.
+O anexo de APKs à release exige a verificação de assinatura e o mesmo certificado de distribuição em todas as ABIs. Os APKs de depuração continuam disponíveis como artefatos da execução para validação.
