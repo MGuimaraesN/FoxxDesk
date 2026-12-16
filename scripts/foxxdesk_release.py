@@ -158,7 +158,11 @@ def prepare(args: argparse.Namespace) -> None:
         notes = f"{BEGIN}\nThe packages are being built and published as each one passes its checks.\n{END}\n"
         created = gh("release", "create", tag, "--repo", repo(), "--verify-tag", "--prerelease",
                      "--title", f"FoxxDesk {version}", "--notes", notes, "--generate-notes", check=False)
-        release = find_release(tag)
+        # The release list lags a few seconds behind a newly created release.
+        for _ in range(10):
+            if release := find_release(tag):
+                break
+            time.sleep(3)
         if release is None:
             raise ReleaseError(f"Cannot create the release for {tag}: {created.stderr.strip()}")
     if release["draft"]:
