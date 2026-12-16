@@ -1,46 +1,149 @@
 # Rebrand e atualização do FoxxDesk
 
-O rebrand prepara os dois componentes a partir de um delta revisado do cliente e de um commit fixado no fork de `hbb_common`. Use Python 3.11 ou superior e Git. A configuração de versão, identidade, repositório e commits está em [foxxdesk.toml](../foxxdesk.toml).
+O FoxxDesk acompanha o RustDesk por merge Git. O código de cada release entra pelo ZIP oficial, numa branch que contém apenas esse ZIP, e é mesclado na branch de trabalho. O merge preserva as correções do FoxxDesk, e o script de rebrand aplica a identidade e os patches sobre a árvore resolvida. Nenhum commit de referência fica registrado em configuração.
 
-## Preparar a 1.5.5
+## Onde fica cada parte
 
-Execute os comandos a partir de um checkout que tenha o rebrand do FoxxDesk e acesso público aos commits registrados.
+| Parte | Conteúdo |
+| --- | --- |
+| Branch `vendor/rustdesk` | Apenas o conteúdo do ZIP oficial, um commit `vendor: rustdesk X.Y.Z` por versão, sem alterações do FoxxDesk. A base é a 1.5.5 (`b2160e624`), idêntica à tag `c8fcee54` exceto pelo gitlink do submódulo, que o ZIP não inclui. |
+| Arquivos herdados | As alterações do FoxxDesk em Rust, Flutter e recursos ficam no histórico, e o merge as preserva. |
+| [overlay/MANIFEST](../overlay/MANIFEST) | Caminhos exclusivos do FoxxDesk: workflows próprios, scripts, site, políticas e documentação. Nenhum deles pode existir no vendor, então o merge nunca grava neles. |
+| [patches/series.toml](../patches/series.toml) | Ajustes a arquivos herdados que precisam ficar idênticos ao upstream. Cada patch parte do arquivo intacto (`source`) e grava outro arquivo (`output`). Hoje, `flutter-build.yml` gera `foxxdesk-flutter-build.yml`, o workflow usado pelo FoxxDesk. |
+| [foxxdesk.toml](../foxxdesk.toml) | Apenas identidade: nome, IDs, URLs, versão e build Android. |
+| Submódulo `libs/hbb_common` | Fork com histórico próprio, atualizado à parte. O vendor não tem gitlink, então o merge principal nunca altera o ponteiro do submódulo. |
+
+Use Python 3.11 ou superior e Git. O passo de ícones usa a versão do Pillow fixada em `scripts/rebrand_requirements.txt` (`python3 -m pip install --require-hashes -r scripts/rebrand_requirements.txt`).
+
+## Alterar o workflow de plataforma
+
+Edite `.github/workflows/foxxdesk-flutter-build.yml` e registre a mudança no patch:
 
 ```bash
-python3 scripts/apply_foxxdesk_rebrand.py --archive /caminho/rustdesk-1.5.5.zip --target /caminho/foxxdesk-1.5.5 --dry-run --verbose
-python3 scripts/apply_foxxdesk_rebrand.py --archive /caminho/rustdesk-1.5.5.zip --target /caminho/foxxdesk-1.5.5 --apply --yes
-python3 scripts/apply_foxxdesk_rebrand.py --target /caminho/foxxdesk-1.5.5 --dry-run
+python3 scripts/apply_foxxdesk_rebrand.py --update-patches
+git add .github/workflows/foxxdesk-flutter-build.yml patches/flutter-build-foxxdesk.patch
 ```
 
-O caminho de saída do ZIP deve estar livre. O dry-run usa um diretório temporário e compara os arquivos do ZIP com os blobs da tag oficial, incluindo arquivos que o delta preserva. O script valida o gitlink do upstream, a origem de `hbb_common` e o gitlink da revisão FoxxDesk antes de aplicar. A árvore de saída inclui o código-fonte do submódulo, mesmo quando o ZIP original vem com a pasta vazia.
+Não edite `.github/workflows/flutter-build.yml`. Ele é o arquivo do RustDesk sem alterações, e o script recusa uma cópia diferente da do vendor.
 
-Para aplicar a uma árvore RustDesk existente, use apenas `--target /caminho/rustdesk-1.5.5` e o modo desejado. O script verifica o delta antes de escrever. Para validar o checkout FoxxDesk, execute `git submodule update --init --recursive` e `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run`. O alias `scripts/install_foxxdesk.py` aceita os mesmos argumentos na branch 1.5.5.
+## Atualizar para uma nova versão do RustDesk
 
-O [guia self-hosted](SELF-HOSTING.md) cobre a configuração de servidores no cliente. Use `scripts/apply_foxxdesk_icon.py` quando precisar regenerar os ícones. Os parâmetros V35/V36 de reescrita e recuperação de código estão na branch de manutenção 1.5.4.
+O exemplo usa a 1.5.6. Não comece uma atualização enquanto uma release estiver sendo finalizada.
 
-## Preparar a próxima versão
+### 1. Vendor: ZIP oficial (manual)
 
-1. Confirme a revisão da tag RustDesk e leia o gitlink real em `libs/hbb_common`.
+Extraia o ZIP num worktree separado da branch `vendor/rustdesk`, nunca na branch de trabalho.
 
-   ```bash
-   VERSION=1.5.5
-   gh api "repos/rustdesk/rustdesk/commits/$VERSION" --jq .sha
-   gh api "repos/rustdesk/rustdesk/contents/libs/hbb_common?ref=$VERSION" --jq .sha
-   ```
+```bash
+VERSION=1.5.6
+curl -fLo "/tmp/rustdesk-$VERSION.zip" "https://github.com/rustdesk/rustdesk/archive/refs/tags/$VERSION.zip"
+sha256sum "/tmp/rustdesk-$VERSION.zip"
+unzip -l "/tmp/rustdesk-$VERSION.zip" | less        # confira que tudo está sob rustdesk-$VERSION/
+mkdir "/tmp/rustdesk-$VERSION" && unzip -q "/tmp/rustdesk-$VERSION.zip" -d "/tmp/rustdesk-$VERSION"
 
-2. No fork [MGuimaraesN/hbb_common](https://github.com/MGuimaraesN/hbb_common), inspecione a faixa entre os dois gitlinks upstream. Use uma branch da nova versão e preserve a configuração de rede e a fronteira de protocolo ao portar a identidade. Verifique a compilação com o lockfile do projeto e publique normalmente a branch do fork.
-3. Na branch de integração FoxxDesk, alinhe a versão e a identidade. Atualize o gitlink e o manifesto com o SHA do fork publicado. A branch em `.gitmodules` identifica a linha do fork e o gitlink determina o checkout do CI. Registre o commit do cliente que contém o delta revisado.
-4. Aponte `rebrand.reviewed_commit` para esse commit em uma alteração posterior de metadados. Para testar antes de atualizar o padrão, passe o SHA completo do commit revisado com `--source-revision`.
+git worktree add ../foxxdesk-vendor vendor/rustdesk
+cd ../foxxdesk-vendor
+git rm -rq .
+cp -a "/tmp/rustdesk-$VERSION/rustdesk-$VERSION/." .
+git add -A -f .
+git commit -m "vendor: rustdesk $VERSION" -m "Official source ZIP https://github.com/rustdesk/rustdesk/archive/refs/tags/$VERSION.zip
+SHA-256 <hash>"
+cd - && git worktree remove ../foxxdesk-vendor
+git push origin vendor/rustdesk
+```
 
-   ```bash
-   VERSION=1.5.5
-   REVIEWED_SHA="$(git rev-parse HEAD)"
-   python3 scripts/apply_foxxdesk_rebrand.py --archive "/caminho/rustdesk-${VERSION}.zip" --target "/caminho/foxxdesk-${VERSION}" --source-revision "$REVIEWED_SHA" --dry-run --verbose
-   ```
+O `-f` do `git add` mantém arquivos do ZIP que o `.gitignore` do upstream cobriria. Se o remote `upstream` estiver disponível, `git fetch upstream tag $VERSION && git diff --stat $VERSION vendor/rustdesk` deve listar apenas a remoção de `libs/hbb_common`.
 
-   Substitua `VERSION` pela versão em revisão e use o checkout que contém o delta e o perfil correspondentes. Após validar o ZIP, repita o comando com `--apply --yes`. Em checkout Git, revise e registre o novo gitlink. A extração do ZIP produz uma árvore completa para compilação.
+### 2. hbb_common (manual e separado)
 
-5. Execute `cargo test --locked -p hbb_common --lib`, a checagem de identidade e JNI e a [auditoria pós-build](ARTIFACT-AUDIT.md) dos alvos afetados.
+O ZIP não traz o submódulo. Leia o gitlink da tag e atualize o fork [MGuimaraesN/hbb_common](https://github.com/MGuimaraesN/hbb_common), que compartilha o histórico com o upstream:
+
+```bash
+UPSTREAM_HBB=$(gh api "repos/rustdesk/rustdesk/contents/libs/hbb_common?ref=$VERSION" --jq .sha)
+cd libs/hbb_common
+git fetch https://github.com/rustdesk/hbb_common.git "$UPSTREAM_HBB"
+git branch -f vendor/hbb_common "$UPSTREAM_HBB"
+git switch -c "foxxdesk-$VERSION" origin/foxxdesk-1.5.5
+git merge vendor/hbb_common                           # conflitos: resolução manual
+cargo test --locked -p hbb_common --lib --manifest-path ../../Cargo.toml
+git push origin "foxxdesk-$VERSION" vendor/hbb_common
+```
+
+Preserve a configuração de rede e a fronteira de protocolo. Na branch de upgrade do FoxxDesk, o ponteiro do submódulo muda em um passo separado:
+
+```bash
+git -C libs/hbb_common switch --detach "foxxdesk-$VERSION"
+git config -f .gitmodules submodule.libs/hbb_common.branch "foxxdesk-$VERSION"
+git add libs/hbb_common .gitmodules
+```
+
+### 3. Merge (manual)
+
+```bash
+git switch main && git pull
+git switch -c "upgrade/foxxdesk-$VERSION"
+git merge vendor/rustdesk
+```
+
+O Git mescla por trecho. Onde só o upstream mudou, entra a versão nova; onde só o FoxxDesk mudou, nada muda; mudanças em linhas diferentes do mesmo arquivo são combinadas. Só há conflito onde os dois lados alteraram as mesmas linhas ou linhas adjacentes, como `name` e `version` no início do `Cargo.toml`. Resolva cada conflito à mão, arquivo por arquivo. O script não participa desta etapa.
+
+- `git merge --abort` desfaz o merge inteiro e volta ao estado anterior.
+- `flutter-build.yml` nunca entra em conflito, porque não tem alterações do FoxxDesk.
+- Se o upstream criar um arquivo num caminho do `overlay/MANIFEST`, o script vai apontar. Decida se o arquivo passa a ser herdado e tire o caminho do manifesto, ou se o arquivo do FoxxDesk muda de lugar.
+
+### 4. Identidade, overlay e patches
+
+Atualize `version` e `android_build` em `foxxdesk.toml` e rode o script na árvore já resolvida:
+
+```bash
+python3 scripts/apply_foxxdesk_rebrand.py --in-place
+```
+
+1. **Identidade:** grava os valores do `foxxdesk.toml` em Cargo, Cargo.lock, Flutter, Android, iOS, macOS, Windows, Linux e `build.py`, e regenera os ícones a partir de `res/icon.png`.
+2. **Overlay:** confere que todo caminho de `overlay/MANIFEST` existe e não aparece no vendor mesclado.
+3. **Patches:** confere que cada `source` é idêntico ao vendor e aplica o patch em `output`. Um patch que falha **interrompe a execução** com o arquivo, o motivo e os comandos abaixo. Ele nunca é descartado nem reaplicado automaticamente, porque uma falha de contexto pode ser só deslocamento de linhas.
+4. **Validação:** identidade, traduções de `powered_by_me`, submódulo inicializado no gitlink e workflows chamados presentes.
+
+Para portar um patch que falhou, mescle as mudanças do upstream na saída e revise os conflitos:
+
+```bash
+git cat-file blob <blob indicado pelo script> > /tmp/foxxdesk-base
+git merge-file .github/workflows/foxxdesk-flutter-build.yml /tmp/foxxdesk-base .github/workflows/flutter-build.yml
+# resolva os marcadores <<<<<<< e revise o arquivo
+python3 scripts/apply_foxxdesk_rebrand.py --update-patches
+python3 scripts/apply_foxxdesk_rebrand.py --in-place
+```
+
+Para seguir sem aplicar um patch, mude o `status` dele para `"pending-review"` em `patches/series.toml`. O script e o CI emitem um aviso, e o `output` fica como estava até a revisão.
+
+### 5. Registro e PR
+
+```bash
+git status
+git diff --stat
+git diff
+git add .
+git commit -m "chore: upgrade FoxxDesk to $VERSION"
+git push -u origin "upgrade/foxxdesk-$VERSION"
+```
+
+Abra o PR para `main` só depois que o gate de CI passar. Mescle com **merge commit**: squash ou rebase descartam a ligação com `vendor/rustdesk`, e o próximo merge fica sem base.
+
+### 6. Gate de CI
+
+O job de qualidade não executa merge nem resolve conflito. Sobre a árvore commitada, com `origin/vendor/rustdesk`, ele roda `apply_foxxdesk_rebrand.py --in-place` duas vezes e falha se alguma execução alterar o checkout. Assim, ele confirma que a identidade, o overlay e os patches estão aplicados, que os patches aplicam ou estão marcados como pendentes, que nenhum caminho do overlay existe no vendor e que a execução é idempotente.
+
+### 7. Relatório de aceite
+
+Ao fim de cada etapa, registre no PR a tabela de arquivos modificados, adicionados e removidos, com uma avaliação:
+
+| Etapa | Comando |
+| --- | --- |
+| Merge resolvido | `git diff --cached --name-status HEAD` antes do script |
+| Identidade, overlay e patches | tabela impressa por `apply_foxxdesk_rebrand.py --in-place` e `git diff --name-status` |
+| Resultado | `git diff --name-status HEAD^1 HEAD` (FoxxDesk antes e depois) e `git diff --stat vendor/rustdesk HEAD` (delta FoxxDesk) |
+
+Execute `cargo test --locked -p hbb_common --lib`, a checagem de JNI e a [auditoria pós-build](ARTIFACT-AUDIT.md) dos alvos afetados.
 
 ## Referências preservadas
 

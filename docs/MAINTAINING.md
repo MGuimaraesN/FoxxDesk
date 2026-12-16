@@ -2,11 +2,11 @@
 
 ## Upstream sync
 
-- Start on an integration branch. Record the previous FoxxDesk commit, the exact RustDesk tag or SHA, and both old and new `hbb_common` gitlinks.
-- Inspect `git log --left-right` and the diff against the selected RustDesk revision. Separate protocol or security updates from branding and distribution changes. Keep a running record in [AUTHORS.md](../AUTHORS.md) and [CHANGELOG.md](../CHANGELOG.md).
+- Commit the official RustDesk source ZIP to `vendor/rustdesk`, then merge that branch into `upgrade/foxxdesk-<version>`. Record the ZIP's SHA-256 in the vendor commit, and both old and new `hbb_common` gitlinks in the pull request.
+- Inspect the diff between the previous and the new vendor commit. Separate protocol or security updates from branding and distribution changes. Keep a running record in [AUTHORS.md](../AUTHORS.md) and [CHANGELOG.md](../CHANGELOG.md).
 - Inspect the precise submodule commit range. Verify the gitlink can be checked out using the public URL in `.gitmodules`. Run Rust and Flutter tests, Android packaging checks and platform smoke tests on the resulting branch.
 - Submit generally useful fixes against the relevant RustDesk upstream branch with its contribution workflow. Review upstream advisories and tracked dependency changes on each sync.
-- Follow the [rebrand and submodule runbook](REBRANDING.md) to prepare the client and the pinned hbb_common using a verified upstream ZIP or Git checkout.
+- Follow the [rebrand and submodule runbook](REBRANDING.md). Merge the upgrade pull request with a merge commit, never squash or rebase, so the next vendor merge finds its base.
 
 ## Release process
 

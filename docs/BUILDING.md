@@ -9,8 +9,8 @@ The workflow files record the compiler, native library, SDK and runner combinati
 | Path | Source of build requirements |
 | --- | --- |
 | Linux Rust workspace and feature tests | [CI](../.github/workflows/ci.yml), Rust stable and the pinned vcpkg revision |
-| Flutter desktop and mobile | [Platform build](../.github/workflows/flutter-build.yml), Flutter 3.24.5 by default, Flutter 3.44.9 for eligible ARM/RISC-V jobs, and a separate Linux ARM Flutter SDK |
-| Legacy Sciter | [Platform build](../.github/workflows/flutter-build.yml), pinned Rust and platform-specific Sciter libraries |
+| Flutter desktop and mobile | [Platform build](../.github/workflows/foxxdesk-flutter-build.yml), Flutter 3.24.5 by default, Flutter 3.44.9 for eligible ARM/RISC-V jobs, and a separate Linux ARM Flutter SDK |
+| Legacy Sciter | [Platform build](../.github/workflows/foxxdesk-flutter-build.yml), pinned Rust and platform-specific Sciter libraries |
 | Rust–Dart bridge | [Bridge workflow](../.github/workflows/bridge.yml), the pinned generator and Flutter variants |
 | Android Gradle dependencies | CI resolves Maven Central through Google's official mirror ([init script](../scripts/foxxdesk_maven_mirror.init.gradle)), with retries in [`gradle.properties`](../flutter/android/gradle.properties); [Android checker](../scripts/foxxdesk_android_check.py) |
 
@@ -30,7 +30,7 @@ flutter pub get --enforce-lockfile
 flutter test
 ```
 
-With the Flutter SDK on your path, the bridge artifacts in place and Linux dependencies installed, run `python3 build.py --flutter --hwcodec --unix-file-copy-paste` from the repository root to build and package the desktop client. Use the [Linux build job](../.github/workflows/flutter-build.yml) for the exact SDK patches and packaging tools.
+With the Flutter SDK on your path, the bridge artifacts in place and Linux dependencies installed, run `python3 build.py --flutter --hwcodec --unix-file-copy-paste` from the repository root to build and package the desktop client. Use the [Linux build job](../.github/workflows/foxxdesk-flutter-build.yml) for the exact SDK patches and packaging tools.
 
 The full workflow builds iOS for the Apple toolchain. Check Releases for distributable assets. The Web UI requires the separate `flutter/web/js` runtime, which the Git checkout does not include. The project repository can be cloned and built for native targets separately from that runtime.
 
@@ -49,7 +49,7 @@ Install the signing test dependencies in a Python 3.12 virtual environment. The 
 
 ## Versioned rebrand
 
-The project identity and pinned source revisions are in [foxxdesk.toml](../foxxdesk.toml). Run `python3 scripts/apply_foxxdesk_rebrand.py --target . --dry-run` on a FoxxDesk checkout to check both components and the institutional string in every locale. Python 3.11 or newer is required. For an upstream ZIP, follow the [rebrand runbook](REBRANDING.md).
+The project identity is in [foxxdesk.toml](../foxxdesk.toml). Run `python3 scripts/apply_foxxdesk_rebrand.py --in-place` on a FoxxDesk checkout to apply the identity and the patches in `patches/`, check the FoxxDesk-only paths and validate the institutional string in every locale. A checkout that is up to date shows no diff afterwards. It needs Python 3.11 or newer, the Pillow version in `scripts/rebrand_requirements.txt`, the initialized submodule and the `vendor/rustdesk` branch. The platform build runs `foxxdesk-flutter-build.yml`, generated from the unmodified `flutter-build.yml` and `patches/flutter-build-foxxdesk.patch`: edit the generated file, then record the change with `--update-patches`. For an upstream update, follow the [rebrand runbook](REBRANDING.md).
 
 To apply 1.5.5 to a separate upstream checkout or ZIP extraction, run the script from a committed FoxxDesk 1.5.5 checkout and pass the upstream directory in `--target`. First use `--dry-run`. Then use `--apply --yes` after reviewing the listed files. The patch is computed from the exact upstream commit to the reviewed FoxxDesk commit. The script checks the entire patch before applying it and brings in the pinned FoxxDesk submodule contents. For a Git target, include the updated gitlink when committing the changes. The legacy 1.5.4 installer remains available for that version.
 

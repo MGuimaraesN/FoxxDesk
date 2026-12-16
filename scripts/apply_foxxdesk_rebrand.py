@@ -89,7 +89,7 @@ def apply_patch(root: Path, vendor: str, entry: dict) -> bool:
         (work / entry["source"]).parent.mkdir(parents=True, exist_ok=True)
         (work / entry["source"]).write_bytes(pristine)
         try:
-            git(work, "apply", str(patch))
+            git(work, "apply", "--whitespace=nowarn", str(patch))
         except subprocess.CalledProcessError as error:
             base = re.search(rb"^index ([0-9a-f]{40})\.\.", patch.read_bytes(), re.M)
             hint = ""
