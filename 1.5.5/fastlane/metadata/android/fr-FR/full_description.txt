@@ -1,0 +1,8 @@
+Client de bureau à distance open source basé sur RustDesk.
+
+FoxxDesk permet d’accéder aux appareils autorisés, de transférer des fichiers et de configurer vos propres serveurs d’identification et de relais.
+
+Pour contrôler Android depuis un autre appareil, autorisez le partage d’écran et activez le service d’accessibilité de FoxxDesk pour les commandes tactiles et la souris.
+
+Téléchargements et code source
+https://github.com/MGuimaraesN/FoxxDesk

@@ -1,0 +1,8 @@
+Open-source remote desktop client based on RustDesk.
+
+Use FoxxDesk to access authorized devices, transfer files, and connect to your own ID and relay servers.
+
+Controlling Android from another device requires screen-sharing permission and the FoxxDesk Accessibility service for remote touch and mouse input.
+
+Downloads and source code
+https://github.com/MGuimaraesN/FoxxDesk
