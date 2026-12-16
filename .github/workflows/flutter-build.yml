@@ -3034,7 +3034,8 @@ jobs:
           - {
               arch: armv7,
               target: armv7-unknown-linux-gnueabihf,
-              on: ubuntu-22.04,
+              # Neoverse N2 executes AArch32 natively; QEMU on x86_64 needed over 6 hours.
+              on: ubuntu-24.04-arm,
               distro: ubuntu18.04-rustdesk,
               deb_arch: armhf,
               sciter_arch: arm32,
@@ -3087,15 +3088,13 @@ jobs:
           RUST_TOOLCHAIN_VERSION=$(cargo --version | awk '{print $2}')
           echo "RUST_TOOLCHAIN_VERSION=$RUST_TOOLCHAIN_VERSION" >> $GITHUB_ENV
 
-      - name: Set up QEMU for ARMv7
-        if: matrix.job.arch == 'armv7'
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-        with:
-          platforms: arm
-      - name: Validate ARMv7 emulation
+      - name: Validate native ARMv7 execution
         if: matrix.job.arch == 'armv7'
         shell: bash
-        run: docker run --rm --platform linux/arm/v7 kingtous/rustdesk-build-env-arm@sha256:01f9eae4383c109e3645c7afd670380bb964c26620868306ba2d68813b1a50bc uname -m
+        run: |
+          # A QEMU binfmt handler would take precedence over native AArch32 execution.
+          if ls /proc/sys/fs/binfmt_misc | grep -q '^qemu-arm'; then exit 1; fi
+          docker run --rm --platform linux/arm/v7 kingtous/rustdesk-build-env-arm@sha256:01f9eae4383c109e3645c7afd670380bb964c26620868306ba2d68813b1a50bc getconf LONG_BIT | grep -x 32
 
       - name: Authenticate GHCR for FoxxDesk builders
         if: ${{ (true) && (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
@@ -3116,6 +3115,13 @@ jobs:
           FOX_PUBLISH: ${{ inputs.publish-release || inputs.publish-update-metadata }}
           FOX_EPOCH: ${{ vars.FOXXDESK_BUILDER_EPOCH || '0' }}
           FOX_INSTALL: |
+            if [ "${{ matrix.job.arch }}" = "armv7" ]; then
+              # Native AArch32 on an arm64 kernel reports the kernel's machine. CMake, vcpkg and
+              # configure scripts read it as the host, so report armv7l as an ARMv7 host does.
+              printf '%s\n' '#!/bin/sh' 'if [ "$1" = "-m" ] && [ "$#" -eq 1 ]; then echo armv7l; else exec /bin/uname "$@"; fi' > /usr/local/bin/uname
+              chmod 755 /usr/local/bin/uname
+              test "$(uname -m)" = armv7l
+            fi
             apt-get update
             apt-get install -y \
                build-essential \
@@ -3291,8 +3297,9 @@ jobs:
               export CARGO_PROFILE_RELEASE_LTO=thin
               export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
             fi
-            JOBS=1
-            if [ "${{ matrix.job.arch }}" = "x86_64" ]; then JOBS=$(nproc); [ "$JOBS" -le 3 ] || JOBS=3; fi
+            JOBS=$(nproc); [ "$JOBS" -le 3 ] || JOBS=3
+            # Each 32-bit rustc is capped at 4 GiB of address space, not by the runner's memory.
+            if [ "${{ matrix.job.arch }}" = "armv7" ]; then JOBS=2; fi
             cargo build --locked --features inline${{ matrix.job.extra_features }} --release --bins --jobs "$JOBS"
             # make debian package
             mkdir -p ./Release
