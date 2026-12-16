@@ -11,13 +11,3 @@ flatpak_id = "com.foxxdesk.client"
 version = "1.5.5"
 android_build = 73
 
-[rebrand]
-reviewed_commit = "8c2a43e5e207077f6221a6e3e3d26490344be45c"
-
-[upstream."1.5.5"]
-commit = "c8fcee54fa301850cbe22190e0c2dc38ba4f67bf"
-client_repository = "https://github.com/rustdesk/rustdesk.git"
-hbb_common = "4aa4ed26519b15ede45ca3fa5b955c687b4cd3ae"
-foxxdesk_hbb_common = "0287ec44cb5be2771f418e095d796f1e55db4ce8"
-foxxdesk_hbb_common_branch = "foxxdesk-1.5.5"
-foxxdesk_hbb_common_repository = "https://github.com/MGuimaraesN/hbb_common.git"

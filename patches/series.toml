@@ -1,0 +1,7 @@
+# FoxxDesk changes to inherited files. Each source stays identical to vendor/rustdesk and each patch
+# writes its output. A patch marked "pending-review" is reported and not applied until reviewed.
+[[patch]]
+file = "flutter-build-foxxdesk.patch"
+source = ".github/workflows/flutter-build.yml"
+output = ".github/workflows/foxxdesk-flutter-build.yml"
+status = "apply"
