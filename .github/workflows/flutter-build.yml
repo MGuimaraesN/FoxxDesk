@@ -1110,7 +1110,15 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install llvm create-dmg
+          if [ "${{ matrix.job.arch }}" = "aarch64" ]; then
+            brew install llvm create-dmg
+          else
+            # Homebrew ships no Intel bottles for llvm and its dependencies, so it builds CMake and
+            # LLVM from source there. Homebrew's LLVM is keg-only and unused; bindgen loads the
+            # runner's Xcode libclang. create-dmg is a script with an arch-independent bottle.
+            brew install create-dmg
+            xcrun --find clang
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
