@@ -1953,7 +1953,8 @@ jobs:
   build-rustdesk-android-universal:
     needs: [build-rustdesk-android]
     name: build rustdesk android universal apk
-    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',android,')))) }}
+    # Runs when an ABI job fails after uploading its library; a missing library fails the download.
+    if: ${{ !cancelled() && needs.build-rustdesk-android.result != 'skipped' && (inputs.upload-artifact) && (inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',android,')))) }}
     runs-on: ubuntu-24.04
     env:
       reltype: release
@@ -3353,7 +3354,8 @@ jobs:
     name: Build appimage ${{ matrix.job.target }}
     needs: [build-rustdesk-linux]
     runs-on: ubuntu-22.04
-    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',appimage,')))) }}
+    # Each architecture needs only its own deb; a missing one fails that leg's download.
+    if: ${{ !cancelled() && needs.build-rustdesk-linux.result != 'skipped' && (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',appimage,')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -3433,7 +3435,8 @@ jobs:
       - build-rustdesk-linux
       - build-rustdesk-linux-sciter
     runs-on: ${{ matrix.job.on }}
-    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',flatpak,')))) }}
+    # Each variant needs only its own deb, so a failed ARMv7 Sciter build does not block them.
+    if: ${{ !cancelled() && (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',flatpak,')))) }}
     strategy:
       fail-fast: false
       matrix:
