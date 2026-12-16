@@ -12,7 +12,7 @@ The workflow files record the compiler, native library, SDK and runner combinati
 | Flutter desktop and mobile | [Platform build](../.github/workflows/flutter-build.yml), Flutter 3.24.5 by default, Flutter 3.44.9 for eligible ARM/RISC-V jobs, and a separate Linux ARM Flutter SDK |
 | Legacy Sciter | [Platform build](../.github/workflows/flutter-build.yml), pinned Rust and platform-specific Sciter libraries |
 | Rust–Dart bridge | [Bridge workflow](../.github/workflows/bridge.yml), the pinned generator and Flutter variants |
-| Android offline Maven fallback | [Verified vendor manifest](../vendor/maven-fallback/manifest.json) and [Android checker](../scripts/foxxdesk_android_check.py) |
+| Android Gradle dependencies | CI resolves Maven Central through Google's official mirror ([init script](../scripts/foxxdesk_maven_mirror.init.gradle)), with retries in [`gradle.properties`](../flutter/android/gradle.properties); [Android checker](../scripts/foxxdesk_android_check.py) |
 
 For Linux Rust development, install the native prerequisite packages listed in `ci.yml`. Use a full vcpkg checkout for the pinned port trees. Set `VCPKG_ROOT` to the checkout at the workflow's `VCPKG_COMMIT_ID` and use vcpkg in manifest mode from the repository root.
 

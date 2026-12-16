@@ -1818,12 +1818,11 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'vendor/maven-fallback/manifest.json', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
+          key: foxxdesk-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'scripts/foxxdesk_maven_mirror.init.gradle', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
 
       - name: Build FoxxDesk APK
         shell: bash
         env:
-          FOXXDESK_USE_LOCAL_MAVEN: "1"
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         run: |
           export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
@@ -2072,12 +2071,11 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: foxxdesk-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'vendor/maven-fallback/manifest.json', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
+          key: foxxdesk-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ env.ANDROID_FLUTTER_VERSION }}-${{ hashFiles('foxxdesk.toml', 'scripts/foxxdesk_maven_mirror.init.gradle', 'flutter/pubspec.lock', 'flutter/android/**/*.gradle', 'flutter/android/**/*.gradle.kts', 'flutter/android/gradle/wrapper/gradle-wrapper.properties', 'flutter/android/gradle.properties') }}
 
       - name: Build FoxxDesk APK
         shell: bash
         env:
-          FOXXDESK_USE_LOCAL_MAVEN: "1"
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
         run: |
           export PATH=/usr/lib/jvm/java-17-openjdk-amd64/bin:$PATH
