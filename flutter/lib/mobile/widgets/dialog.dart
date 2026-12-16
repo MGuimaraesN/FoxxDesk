@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:get/get.dart';
@@ -70,8 +69,6 @@ void showServerSettingsWithValue(
     ServerConfig serverConfig,
     OverlayDialogManager dialogManager,
     void Function(VoidCallback)? upSetState) async {
-  const labelWidth = 120.0;
-  const labelSpacing = 8.0;
   var isInProgress = false;
   final idCtrl = TextEditingController(text: serverConfig.idServer);
   final relayCtrl = TextEditingController(text: serverConfig.relayServer);
@@ -115,10 +112,10 @@ void showServerSettingsWithValue(
         return Row(
           children: [
             SizedBox(
-              width: labelWidth,
+              width: 120,
               child: Text(label),
             ),
-            SizedBox(width: labelSpacing),
+            SizedBox(width: 8),
             Expanded(
               child: serverSettingsTextFormField(
                 label: label,
@@ -177,17 +174,6 @@ void showServerSettingsWithValue(
                       }
                       return null;
                     },
-                  ),
-                  Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: isDesktop || isWeb ? labelWidth + labelSpacing : 0,
-                    ),
-                    child: ApiServerWarning(
-                      controller: apiCtrl,
-                      idController: idCtrl,
-                      message: translate('api_server_connection_tip'),
-                      emptyMessage: translate('api_server_empty_tip'),
-                    ),
                   ),
                   SizedBox(height: 8),
                   buildField('Key', keyCtrl, ''),

@@ -8,7 +8,7 @@
 PRODUCT_NAME = FoxxDesk
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.carriez.foxxdesk
+PRODUCT_BUNDLE_IDENTIFIER = com.carriez.flutterHbb
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. Copyright © 2026 MGN Systems. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 MGN Systems. All rights reserved.

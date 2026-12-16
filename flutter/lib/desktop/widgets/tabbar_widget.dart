@@ -387,10 +387,7 @@ class _DesktopTabState extends State<DesktopTab>
   @override
   void onWindowMinimize() {
     stateGlobal.setMinimized(true);
-    // GTK preserves maximization and may restore without a maximize event.
-    if (!isLinux) {
-      stateGlobal.setMaximized(false);
-    }
+    stateGlobal.setMaximized(false);
     super.onWindowMinimize();
   }
 
@@ -420,13 +417,6 @@ class _DesktopTabState extends State<DesktopTab>
       debugPrint('Error saving window position: $e');
     }
   }
-
-  // On Linux, GTK destroys the window on a close request unless prevent-close
-  // is on. It is off for the cm and install windows, and onActiveWindowChanged()
-  // turns it off to quit, so the window can no longer be saved or hidden.
-  // https://github.com/rustdesk/rustdesk/issues/16512
-  Future<bool> _isLinuxWindowClosed() async =>
-      isLinux && isMainWindow && !await windowManager.isPreventClose();
 
   @override
   void onWindowMoved() {
@@ -475,8 +465,6 @@ class _DesktopTabState extends State<DesktopTab>
       });
     }
 
-    if (await _isLinuxWindowClosed()) return;
-
     await _saveFrame(flush: true);
 
     // hide window on close
@@ -484,7 +472,6 @@ class _DesktopTabState extends State<DesktopTab>
       if (rustDeskWinManager.getActiveWindows().contains(kMainWindowId)) {
         await rustDeskWinManager.unregisterActiveWindow(kMainWindowId);
       }
-      if (await _isLinuxWindowClosed()) return;
       // macOS specific workaround, the window is not hiding when in fullscreen.
       if (isMacOS && await windowManager.isFullScreen()) {
         await windowManager.setFullScreen(false);
@@ -1404,32 +1391,31 @@ class _TabDropDownButtonState extends State<_TabDropDownButton> {
                     Expanded(
                       child: InkWell(child: Text(label)),
                     ),
-                    if (tabInfo?.onTabCloseButton != null)
-                      Obx(
-                        () {
-                          if (menuHover.value) {
-                            return InkWell(
-                                onTap: () {
-                                  tabInfo?.onTabCloseButton?.call();
-                                  if (Navigator.of(context).canPop()) {
-                                    Navigator.of(context).pop();
-                                  }
-                                },
-                                child: MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    onHover: (event) =>
-                                        setState(() => btnHover.value = true),
-                                    onExit: (event) =>
-                                        setState(() => btnHover.value = false),
-                                    child: Icon(Icons.close,
-                                        color: btnHover.value
-                                            ? Colors.red
-                                            : null)));
-                          } else {
-                            return Offstage();
-                          }
-                        },
-                      ),
+                    Obx(
+                      () {
+                        if (tabInfo?.onTabCloseButton != null &&
+                            menuHover.value) {
+                          return InkWell(
+                              onTap: () {
+                                tabInfo?.onTabCloseButton?.call();
+                                if (Navigator.of(context).canPop()) {
+                                  Navigator.of(context).pop();
+                                }
+                              },
+                              child: MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  onHover: (event) =>
+                                      setState(() => btnHover.value = true),
+                                  onExit: (event) =>
+                                      setState(() => btnHover.value = false),
+                                  child: Icon(Icons.close,
+                                      color:
+                                          btnHover.value ? Colors.red : null)));
+                        } else {
+                          return Offstage();
+                        }
+                      },
+                    ),
                   ],
                 ),
               ),

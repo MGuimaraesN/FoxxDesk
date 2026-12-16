@@ -49,10 +49,10 @@ pub struct ProgressPercent {
 }
 
 // to-do: This trait may be removed, because unix file copy paste does not need it.
-/// Ability to handle Clipboard File from remote foxxdesk client
+/// Ability to handle Clipboard File from remote rustdesk client
 ///
 /// # Note
-/// There actually should be 2 parts to implement a usable clipboard file service,
+/// There actually should be 2 parts to implement a useable clipboard file service,
 /// but this only contains the RPC server part.
 /// The local listener and transport part is too platform specific to wrap up in typeclasses.
 pub trait CliprdrServiceContext: Send + Sync {
@@ -287,4 +287,12 @@ fn send_data_to_all(data: ClipboardFile) {
     for msg_channel in VEC_MSG_CHANNEL.read().unwrap().iter() {
         allow_err!(msg_channel.sender.send(data.clone()));
     }
+}
+
+#[cfg(test)]
+mod tests {
+    // #[test]
+    // fn test_cliprdr_run() {
+    //     super::cliprdr_run();
+    // }
 }

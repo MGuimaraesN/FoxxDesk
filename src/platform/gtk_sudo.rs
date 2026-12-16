@@ -2,11 +2,12 @@
 // Sometimes reboot is needed to refresh sudoers.
 
 use crate::lang::translate;
-use base::platform::linux::CMD_SH;
 use gtk::{glib, prelude::*};
 use hbb_common::{
     anyhow::{bail, Error},
-    log, ResultType,
+    log,
+    platform::linux::CMD_SH,
+    ResultType,
 };
 use nix::{
     libc::{fcntl, kill},
@@ -39,7 +40,7 @@ enum Message {
 }
 
 pub fn run(cmds: Vec<&str>) -> ResultType<()> {
-    // foxxdesk service kill `foxxdesk --` processes
+    // rustdesk service kill `rustdesk --` processes
     let second_arg = std::env::args().nth(1).unwrap_or_default();
     let cmd_mode =
         second_arg.starts_with("--") && second_arg != "--tray" && second_arg != "--no-server";
@@ -351,10 +352,7 @@ fn ui_parent(
                 let last_line = buf.lines().last().unwrap_or(&buf).trim().to_string();
                 log::info!("read from child: {}", buf);
 
-                // sudo-rs's notice for a rejected password, not an error: it asks again.
-                if (last_line.starts_with("sudo:") || last_line.starts_with("su:"))
-                    && last_line != "sudo: Authentication failed, try again."
-                {
+                if last_line.starts_with("sudo:") || last_line.starts_with("su:") {
                     if let Err(e) = tx_to_ui.send(Message::ErrorDialog(last_line)) {
                         log::error!("Channel error: {e:?}");
                         kill_child(child);
@@ -422,7 +420,6 @@ fn ui_parent(
                     if !last_line.is_empty() && initial_password.is_some() {
                         log::error!("received not empty line: {last_line}, clear initial password");
                         initial_password = None;
-                        first = true;
                     }
                 }
             }

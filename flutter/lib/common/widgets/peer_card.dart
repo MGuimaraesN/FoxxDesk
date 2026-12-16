@@ -1,5 +1,4 @@
 import 'package:bot_toast/bot_toast.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
@@ -63,8 +62,6 @@ class _PeerCardState extends State<_PeerCard>
     final PeerTabModel peerTabModel = Provider.of(context);
     final peer = super.widget.peer;
     return GestureDetector(
-        // Web card actions have their own semantics; preserve pointer double-clicks.
-        excludeFromSemantics: isWebDesktop,
         onDoubleTap: peerTabModel.multiSelectionMode
             ? null
             : () => widget.connect(context, peer.id),
@@ -293,7 +290,7 @@ class _PeerCardState extends State<_PeerCard>
       elevation: 0,
       margin: EdgeInsets.zero,
       // to-do: memory leak here, more investigation needed.
-      // Continuous rebuilds of `Obx()` will cause memory leak here.
+      // Continious rebuilds of `Obx()` will cause memory leak here.
       // The simple demo does not have this issue.
       child: Obx(
         () => Container(
@@ -426,7 +423,7 @@ class _PeerCardState extends State<_PeerCard>
     final PeerTabModel peerTabModel = Provider.of(context);
     final selected = peerTabModel.isPeerSelected(peer.id);
     if (peerTabModel.multiSelectionMode) {
-      final checkbox = Padding(
+      return Padding(
         padding: const EdgeInsets.all(12),
         child: selected
             ? Icon(
@@ -435,16 +432,7 @@ class _PeerCardState extends State<_PeerCard>
               )
             : Icon(Icons.check_box_outline_blank),
       );
-      return isWebDesktop
-          ? Semantics(
-              container: true,
-              label: formatID(peer.id),
-              checked: selected,
-              onTap: () => peerTabModel.select(peer),
-              child: checkbox)
-          : checkbox;
     } else {
-      if (isWebDesktop) return _actionMoreWeb(peer);
       return InkWell(
           child: const Padding(
               padding: EdgeInsets.all(12), child: Icon(Icons.more_vert)),
@@ -469,27 +457,19 @@ class _PeerCardState extends State<_PeerCard>
               color: MyTheme.accent,
             )
           : Icon(Icons.check_box_outline_blank);
-      final checkbox = isWebDesktop
-          ? Semantics(
-              container: true,
-              label: formatID(peer.id),
-              checked: selected,
-              onTap: () => peerTabModel.select(peer),
-              child: icon)
-          : icon;
       bool last = peerTabModel.isShiftDown && peer.id == peerTabModel.lastId;
       double right = isTile ? 4 : 0;
       if (last) {
         return Container(
           decoration: BoxDecoration(
               border: Border.all(color: MyTheme.accent, width: 1)),
-          child: checkbox,
+          child: icon,
         ).marginOnly(right: right);
       } else {
-        return checkbox.marginOnly(right: right);
+        return icon.marginOnly(right: right);
       }
     } else {
-      return isWebDesktop ? _actionMoreWeb(peer) : _actionMore(peer);
+      return _actionMore(peer);
     }
   }
 
@@ -501,20 +481,6 @@ class _PeerCardState extends State<_PeerCard>
       },
       onPointerUp: (_) => _showPeerMenu(peer.id),
       child: build_more(context));
-
-  Widget _actionMoreWeb(Peer peer) => Semantics(
-      container: true,
-      button: true,
-      label: translate('More'),
-      child: Builder(
-          builder: (context) => build_more(context, onTap: () {
-                final box = context.findRenderObject() as RenderBox;
-                final position =
-                    box.localToGlobal(box.size.center(Offset.zero));
-                _menuPos = RelativeRect.fromLTRB(
-                    position.dx, position.dy, position.dx, position.dy);
-                _showPeerMenu(peer.id);
-              })));
 
   bool _shouldBuildPasswordIcon(Peer peer) {
     if (gFFI.peerTabModel.currentTab != PeerTabIndex.ab.index) return false;
@@ -572,40 +538,7 @@ abstract class BasePeerCard extends StatelessWidget {
   @protected
   Future<List<MenuEntryBase<String>>> _buildMenuItems(BuildContext context);
 
-  @protected
-  Future<List<MenuEntryBase<String>>> _buildConnectionMenuItems(
-      BuildContext context) async {
-    final List<MenuEntryBase<String>> menuItems = [
-      _connectAction(context),
-      _transferFileAction(context),
-      if (!isViewCameraMenuHidden()) _viewCameraAction(context),
-      if (!isTerminalMenuHidden()) _terminalAction(context),
-    ];
-
-    if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden()) {
-      menuItems.add(_terminalRunAsAdminAction(context));
-    }
-
-    if (isDesktop &&
-        peer.platform != kPeerPlatformAndroid &&
-        !isTcpTunnelingMenuHidden()) {
-      menuItems.add(_tcpTunnelingAction(context));
-    }
-    if (isWindows &&
-        peer.platform == kPeerPlatformWindows &&
-        !isTcpTunnelingMenuHidden()) {
-      menuItems.add(_rdpAction(context, peer.id));
-    }
-    menuItems.add(MenuEntryDivider<String>());
-    menuItems.add(_requestApprovalAction(context));
-    // menuItems.add(await _openNewConnInOptAction(peer.id));
-    if (!isWeb) {
-      menuItems.add(await _forceAlwaysRelayAction(peer.id));
-    }
-    return menuItems;
-  }
-
-  MenuEntryButton<String> _connectCommonAction(
+  MenuEntryBase<String> _connectCommonAction(
     BuildContext context,
     String title, {
     bool isFileTransfer = false,
@@ -614,10 +547,12 @@ abstract class BasePeerCard extends StatelessWidget {
     bool isRDP = false,
     bool isTerminal = false,
     bool isTerminalRunAsAdmin = false,
-    String loginMethod = '',
   }) {
     return MenuEntryButton<String>(
-      childBuilder: (TextStyle? style) => Text(title, style: style),
+      childBuilder: (TextStyle? style) => Text(
+        title,
+        style: style,
+      ),
       proc: () {
         if (isTerminalRunAsAdmin) {
           setEnvTerminalAdmin();
@@ -631,7 +566,6 @@ abstract class BasePeerCard extends StatelessWidget {
           isTcpTunneling: isTcpTunneling,
           isRDP: isRDP,
           isTerminal: isTerminal || isTerminalRunAsAdmin,
-          loginMethod: loginMethod,
         );
       },
       padding: menuPadding,
@@ -639,59 +573,13 @@ abstract class BasePeerCard extends StatelessWidget {
     );
   }
 
-  MenuEntryBase<String> _requestApprovalAction(BuildContext context) {
-    MenuEntryButton<String> action(String title,
-            {bool isFileTransfer = false,
-            bool isViewCamera = false,
-            bool isTcpTunneling = false,
-            bool isRDP = false,
-            bool isTerminal = false,
-            bool isTerminalRunAsAdmin = false}) =>
-        _connectCommonAction(
-          context,
-          isTerminal || isTerminalRunAsAdmin
-              ? '${translate(title)} (beta)'
-              : translate(title),
-          isFileTransfer: isFileTransfer,
-          isViewCamera: isViewCamera,
-          isTcpTunneling: isTcpTunneling,
-          isRDP: isRDP,
-          isTerminal: isTerminal,
-          isTerminalRunAsAdmin: isTerminalRunAsAdmin,
-          loginMethod: 'request-approval',
-        );
-
-    return MenuEntrySubMenu<String>(
-      text: translate('Request approval'),
-      dismissParentOnCanceled: true,
-      arrowScale: 1.0,
-      padding: menuPadding,
-      entries: [
-        action('Connect'),
-        action('Transfer file', isFileTransfer: true),
-        if (!isViewCameraMenuHidden()) action('View camera', isViewCamera: true),
-        if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
-        if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
-          action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
-        if (isDesktop &&
-            peer.platform != kPeerPlatformAndroid &&
-            !isTcpTunnelingMenuHidden())
-          action('TCP tunneling', isTcpTunneling: true),
-        if (isWindows &&
-            peer.platform == kPeerPlatformWindows &&
-            !isTcpTunnelingMenuHidden())
-          action('RDP', isRDP: true),
-      ],
-    );
-  }
-
   @protected
   MenuEntryBase<String> _connectAction(BuildContext context) {
     return _connectCommonAction(
       context,
-      peer.alias.isEmpty
+      (peer.alias.isEmpty
           ? translate('Connect')
-          : '${translate('Connect')} ${peer.id}',
+          : '${translate('Connect')} ${peer.id}'),
     );
   }
 
@@ -760,10 +648,6 @@ abstract class BasePeerCard extends StatelessWidget {
                     child: IconButton(
                       icon: const Icon(Icons.edit),
                       padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: kMinInteractiveDimension - 8,
-                        minHeight: kMinInteractiveDimension,
-                      ),
                       onPressed: () {
                         if (Navigator.canPop(context)) {
                           Navigator.pop(context);
@@ -1082,13 +966,33 @@ class RecentPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
+    final List<MenuEntryBase<String>> menuItems = [
+      _connectAction(context),
+      _transferFileAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
+    ];
+
+    if (peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_terminalRunAsAdminAction(context));
+    }
+
     final List favs = (await bind.mainGetFav()).toList();
 
-    final menuItems = await _buildConnectionMenuItems(context);
-    menuItems.add(MenuEntryDivider());
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+      menuItems.add(_tcpTunnelingAction(context));
+    }
+    // menuItems.add(await _openNewConnInOptAction(peer.id));
+    if (!isWeb) {
+      menuItems.add(await _forceAlwaysRelayAction(peer.id));
+    }
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_rdpAction(context, peer.id));
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    menuItems.add(MenuEntryDivider());
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
     }
@@ -1127,11 +1031,31 @@ class FavoritePeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
-    final menuItems = await _buildConnectionMenuItems(context);
-    menuItems.add(MenuEntryDivider());
+    final List<MenuEntryBase<String>> menuItems = [
+      _connectAction(context),
+      _transferFileAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
+    ];
+
+    if (peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_terminalRunAsAdminAction(context));
+    }
+
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+      menuItems.add(_tcpTunnelingAction(context));
+    }
+    // menuItems.add(await _openNewConnInOptAction(peer.id));
+    if (!isWeb) {
+      menuItems.add(await _forceAlwaysRelayAction(peer.id));
+    }
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_rdpAction(context, peer.id));
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
+    menuItems.add(MenuEntryDivider());
     if (isMobile || isDesktop || isWebDesktop) {
       menuItems.add(_renameAction(peer.id));
     }
@@ -1167,10 +1091,29 @@ class DiscoveredPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
+    final List<MenuEntryBase<String>> menuItems = [
+      _connectAction(context),
+      _transferFileAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
+    ];
+
+    if (peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_terminalRunAsAdminAction(context));
+    }
+
     final List favs = (await bind.mainGetFav()).toList();
 
-    final menuItems = await _buildConnectionMenuItems(context);
-    menuItems.add(MenuEntryDivider());
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+      menuItems.add(_tcpTunnelingAction(context));
+    }
+    // menuItems.add(await _openNewConnInOptAction(peer.id));
+    if (!isWeb) {
+      menuItems.add(await _forceAlwaysRelayAction(peer.id));
+    }
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_rdpAction(context, peer.id));
+    }
     menuItems.add(_wolAction(peer.id));
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
@@ -1207,12 +1150,32 @@ class AddressBookPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
-    final menuItems = await _buildConnectionMenuItems(context);
-    menuItems.add(MenuEntryDivider());
+    final List<MenuEntryBase<String>> menuItems = [
+      _connectAction(context),
+      _transferFileAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
+    ];
+
+    if (peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_terminalRunAsAdminAction(context));
+    }
+
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+      menuItems.add(_tcpTunnelingAction(context));
+    }
+    // menuItems.add(await _openNewConnInOptAction(peer.id));
+    if (!isWeb) {
+      menuItems.add(await _forceAlwaysRelayAction(peer.id));
+    }
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_rdpAction(context, peer.id));
+    }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (gFFI.abModel.current.canWrite()) {
+      menuItems.add(MenuEntryDivider());
       if (isMobile || isDesktop || isWebDesktop) {
         menuItems.add(_renameAction(peer.id));
       }
@@ -1344,9 +1307,26 @@ class MyGroupPeerCard extends BasePeerCard {
   @override
   Future<List<MenuEntryBase<String>>> _buildMenuItems(
       BuildContext context) async {
-    final menuItems = await _buildConnectionMenuItems(context);
-    if (isWindows || gFFI.userModel.userName.isNotEmpty) {
-      menuItems.add(MenuEntryDivider());
+    final List<MenuEntryBase<String>> menuItems = [
+      _connectAction(context),
+      _transferFileAction(context),
+      _viewCameraAction(context),
+      _terminalAction(context),
+    ];
+
+    if (peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_terminalRunAsAdminAction(context));
+    }
+
+    if (isDesktop && peer.platform != kPeerPlatformAndroid) {
+      menuItems.add(_tcpTunnelingAction(context));
+    }
+    // menuItems.add(await _openNewConnInOptAction(peer.id));
+    if (!isWeb) {
+      menuItems.add(await _forceAlwaysRelayAction(peer.id));
+    }
+    if (isWindows && peer.platform == kPeerPlatformWindows) {
+      menuItems.add(_rdpAction(context, peer.id));
     }
     if (isWindows) {
       menuItems.add(_createShortCutAction(peer.id));
@@ -1494,12 +1474,11 @@ Widget getOnline(double rightPadding, bool online) {
               radius: 3, backgroundColor: online ? Colors.green : kColorWarn)));
 }
 
-Widget build_more(BuildContext context,
-    {bool invert = false, VoidCallback? onTap}) {
+Widget build_more(BuildContext context, {bool invert = false}) {
   final RxBool hover = false.obs;
-  final button = InkWell(
+  return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: onTap ?? () {},
+      onTap: () {},
       onHover: (value) => hover.value = value,
       child: Obx(() => CircleAvatar(
           radius: 14,
@@ -1519,19 +1498,6 @@ Widget build_more(BuildContext context,
                       .titleLarge
                       ?.color
                       ?.withOpacity(0.5)))));
-  if (onTap == null) return button;
-  // Serial taps preserve cancellation without waiting for the card's double tap.
-  return RawGestureDetector(
-      excludeFromSemantics: true,
-      gestures: {
-        SerialTapGestureRecognizer:
-            GestureRecognizerFactoryWithHandlers<SerialTapGestureRecognizer>(
-                () => SerialTapGestureRecognizer(
-                    allowedButtonsFilter: (buttons) =>
-                        buttons == kPrimaryButton),
-                (recognizer) => recognizer.onSerialTapUp = (_) => onTap()),
-      },
-      child: button);
 }
 
 class TagPainter extends CustomPainter {
@@ -1577,8 +1543,7 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
     bool isViewCamera = false,
     bool isTcpTunneling = false,
     bool isRDP = false,
-    bool isTerminal = false,
-    String loginMethod = ''}) async {
+    bool isTerminal = false}) async {
   var password = '';
   bool isSharedPassword = false;
   if (tab == PeerTabIndex.ab) {
@@ -1606,7 +1571,6 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
     }
   }
   connect(context, peer.id,
-      loginMethod: loginMethod,
       password: password,
       isSharedPassword: isSharedPassword,
       isFileTransfer: isFileTransfer,

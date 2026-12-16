@@ -206,7 +206,7 @@ UINT __stdcall RemoveRuntimeGeneratedFiles(
     }
 
     WcaLog(LOGMSG_STANDARD, "Removing runtime-generated files from install folder: %ls", installFolder);
-    DeleteRuntimeGeneratedFile(installFolder, L"RuntimeBroker_rustdesk.exe");
+    DeleteRuntimeGeneratedFile(installFolder, L"RuntimeBroker_foxxdesk.exe");
 
 LExit:
     ReleaseStr(pwzData);
@@ -300,7 +300,7 @@ bool TerminateProcessesByNameW(LPCWSTR processName, LPCWSTR excludeParam)
         {
             do
             {
-                if (lstrcmpiW(processName, processEntry.szExeFile) == 0)
+                if (lstrcmpW(processName, processEntry.szExeFile) == 0)
                 {
                     HANDLE process = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, processEntry.th32ProcessID);
                     if (process != NULL)
@@ -377,8 +377,8 @@ void AddFirewallRuleCmdline(LPWSTR exeName, LPWSTR exeFile, LPCWSTR dir)
 
     hi = ShellExecuteW(NULL, L"open", L"netsh", cmdline, NULL, SW_HIDE);
     // https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule : %lld, last error: %d", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule : %d, last error: %d", (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Firewall rule \"%ls\" (%ls) is added", rulename, dir);
@@ -407,8 +407,8 @@ void RemoveFirewallRuleCmdline(LPWSTR exeName)
 
     hi = ShellExecuteW(NULL, L"open", L"netsh", cmdline, NULL, SW_HIDE);
     // https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule \"%ls\" : %lld, last error: %d", rulename, static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule \"%ls\" : %d, last error: %d", rulename, (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Firewall rule \"%ls\" is removed", rulename);
@@ -737,21 +737,22 @@ UINT __stdcall AddRegSoftwareSASGeneration(__in MSIHANDLE hInstall)
 
     hi = ShellExecuteW(NULL, L"open", L"reg", L" add HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1", NULL, SW_HIDE);
     // https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to add registry name \"%ls\", %lld, %d", valueName, static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to add registry name \"%ls\", %d, %d", valueName, (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Registry name \"%ls\" is added", valueName);
     }
 
-    // Pass the address of the DWORD to RegSetValueExW.
+    // Why RegSetValueExW always return 998?
+    //
     result = RegCreateKeyExW(HKEY_LOCAL_MACHINE, subKey, 0, NULL, REG_OPTION_NON_VOLATILE, KEY_WRITE, NULL, &hKey, NULL);
     if (result != ERROR_SUCCESS) {
         WcaLog(LOGMSG_STANDARD, "Failed to create or open registry key: %d", result);
         goto LExit;
     }
 
-    result = RegSetValueExW(hKey, valueName, 0, valueType, reinterpret_cast<const BYTE*>(&valueData), valueDataSize);
+    result = RegSetValueExW(hKey, valueName, 0, valueType, reinterpret_cast<const BYTE*>(valueData), valueDataSize);
     if (result != ERROR_SUCCESS) {
         WcaLog(LOGMSG_STANDARD, "Failed to set registry value: %d", result);
         RegCloseKey(hKey);
@@ -823,8 +824,8 @@ UINT __stdcall RemoveAmyuniIdd(
     WcaLog(LOGMSG_STANDARD, "Remove amyuni idd %ls in %ls", exe, workDir);
     hi = ShellExecuteW(NULL, L"open", exe, L"remove usbmmidd", workDir, SW_HIDE);
     // https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shellexecutew
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to remove amyuni idd : %lld, last error: %d", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to remove amyuni idd : %d, last error: %d", (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Amyuni idd is removed");
@@ -892,8 +893,8 @@ void TryCreateStartServiceByShell(LPWSTR svcName, LPWSTR svcBinary, LPWSTR szSvc
         return;
     }
     hi = ShellExecuteW(NULL, L"open", L"sc", szCmd, NULL, SW_HIDE);
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to create service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to create service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Service \"%ls\" is created with shell.", svcName);
@@ -933,8 +934,8 @@ void TryCreateStartServiceByShell(LPWSTR svcName, LPWSTR svcBinary, LPWSTR szSvc
         return;
     }
     hi = ShellExecuteW(NULL, L"open", L"cmd.exe", szCmd, NULL, SW_HIDE);
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to start service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to start service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Service \"%ls\" is started with shell.", svcName);
@@ -983,8 +984,8 @@ void TryStopDeleteServiceByShell(LPWSTR svcName)
         return;
     }
     hi = ShellExecuteW(NULL, L"open", L"cmd.exe", szCmd, NULL, SW_HIDE);
-    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
-        WcaLog(LOGMSG_STANDARD, "Failed to delete service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+    if ((int)hi <= 32) {
+        WcaLog(LOGMSG_STANDARD, "Failed to delete service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
     }
     else {
         WcaLog(LOGMSG_STANDARD, "Service \"%ls\" deletion is completed without errors with shell,", svcName);
@@ -1020,9 +1021,9 @@ UINT __stdcall InstallPrinter(
     DWORD er = ERROR_SUCCESS;
 
     int nResult = 0;
+    LPWSTR installFolder = NULL;
+    LPWSTR pwz = NULL;
     LPWSTR pwzData = NULL;
-    std::wstring appNameValue;
-    std::wstring installFolderValue;
 
     hr = WcaInitialize(hInstall, "InstallPrinter");
     ExitOnFailure(hr, "Failed to initialize");
@@ -1030,27 +1031,12 @@ UINT __stdcall InstallPrinter(
     hr = WcaGetProperty(L"CustomActionData", &pwzData);
     ExitOnFailure(hr, "failed to get CustomActionData");
 
-    // "<app name>|<install folder>". Split here rather than through
-    // WcaReadStringFromCaData, whose delimiter is a literal wide char 128 that a
-    // Formatted property value cannot carry.
-    {
-        std::wstring data(pwzData);
-        size_t separator = data.find(L'|');
-        if (separator == std::wstring::npos)
-        {
-            // A package built before the name was passed in; keep the stock name.
-            appNameValue.clear();
-            installFolderValue = data;
-        }
-        else
-        {
-            appNameValue = data.substr(0, separator);
-            installFolderValue = data.substr(separator + 1);
-        }
-    }
+    pwz = pwzData;
+    hr = WcaReadStringFromCaData(&pwz, &installFolder);
+    ExitOnFailure(hr, "failed to read database key from custom action data: %ls", pwz);
 
-    WcaLog(LOGMSG_STANDARD, "Try to install RD printer in : %ls", installFolderValue.c_str());
-    RemotePrinter::installUpdatePrinter(installFolderValue, appNameValue);
+    WcaLog(LOGMSG_STANDARD, "Try to install RD printer in : %ls", installFolder);
+    RemotePrinter::installUpdatePrinter(installFolder);
     WcaLog(LOGMSG_STANDARD, "Install RD printer done");
 
 LExit:
@@ -1068,30 +1054,14 @@ UINT __stdcall UninstallPrinter(
     HRESULT hr = S_OK;
     DWORD er = ERROR_SUCCESS;
 
-    LPWSTR pwzData = NULL;
-    std::wstring appNameValue;
-
     hr = WcaInitialize(hInstall, "UninstallPrinter");
     ExitOnFailure(hr, "Failed to initialize");
 
-    // Must match the name install used, otherwise the printer is left behind. Absent
-    // on packages built before this was passed in, where it was the stock name.
-    hr = WcaGetProperty(L"CustomActionData", &pwzData);
-    ExitOnFailure(hr, "failed to get CustomActionData");
-    if (pwzData)
-    {
-        appNameValue = pwzData;
-    }
-
     WcaLog(LOGMSG_STANDARD, "Try to uninstall RD printer");
-    RemotePrinter::uninstallPrinter(appNameValue);
+    RemotePrinter::uninstallPrinter();
     WcaLog(LOGMSG_STANDARD, "Uninstall RD printer done");
 
 LExit:
-    if (pwzData) {
-        ReleaseStr(pwzData);
-    }
-
     er = SUCCEEDED(hr) ? ERROR_SUCCESS : ERROR_INSTALL_FAILURE;
     return WcaFinalize(er);
 }
