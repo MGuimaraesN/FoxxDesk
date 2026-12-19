@@ -178,7 +178,7 @@ pub fn is_can_screen_recording(prompt: bool) -> bool {
 
 // macOS >= 10.15
 // https://stackoverflow.com/questions/56597221/detecting-screen-recording-settings-on-macos-catalina/
-// remove just one app from all the permissions: tccutil reset All com.carriez.foxxdesk
+// remove just one app from all the permissions: tccutil reset All com.carriez.rustdesk
 fn unsafe_is_can_screen_recording(prompt: bool) -> bool {
     // we got some report that we show no permission even after set it, so we try to use new api for screen recording check
     // the new api is only available on macOS >= 10.15, but on stackoverflow, some people said it works on >= 10.16 (crash on 10.15),
@@ -391,10 +391,10 @@ fn update_daemon_agent(agent_plist_file: String, update_source: UpdateSource) ->
 fn correct_app_name(s: &str) -> String {
     let mut s = s.to_owned();
     if let Some(bundleid) = get_bundle_id() {
-        s = s.replace("com.carriez.foxxdesk", &bundleid);
+        s = s.replace("com.carriez.rustdesk", &bundleid);
     }
-    s = s.replace("foxxdesk", &crate::get_app_name().to_lowercase());
-    s = s.replace("FoxxDesk", &crate::get_app_name());
+    s = s.replace("rustdesk", &crate::get_app_name().to_lowercase());
+    s = s.replace("RustDesk", &crate::get_app_name());
     s
 }
 
@@ -892,8 +892,8 @@ pub fn start_os_service() {
     /* // mouse/keyboard works in prelogin now with launchctl asuser.
        // below can avoid multi-users logged in problem, but having its own below problem.
        // Not find a good way to start --cm without root privilege (affect file transfer).
-       // one way is to start with `launchctl asuser <uid> open -n -a /Applications/FoxxDesk.app/ --args --cm`,
-       // this way --cm is started with the user privilege, but we will have problem to start another FoxxDesk.app
+       // one way is to start with `launchctl asuser <uid> open -n -a /Applications/RustDesk.app/ --args --cm`,
+       // this way --cm is started with the user privilege, but we will have problem to start another RustDesk.app
        // with open in explorer.
         use std::sync::{
             atomic::{AtomicBool, Ordering},
@@ -974,7 +974,7 @@ pub fn quit_gui() {
 
 pub fn update_me() -> ResultType<()> {
     let cmd = std::env::current_exe()?;
-    // FoxxDesk.app/Contents/MacOS/FoxxDesk
+    // RustDesk.app/Contents/MacOS/RustDesk
     let app_dir = cmd
         .parent()
         .and_then(|p| p.parent())
@@ -1383,7 +1383,7 @@ pub fn update_from_dmg_as_root(dmg_path: &str, expected_version: &str) -> Result
         .join(" ");
 
     // Write a shell script that runs detached after this function returns.
-    // We cannot directly replace /Applications/FoxxDesk.app while it is running,
+    // We cannot directly replace /Applications/RustDesk.app while it is running,
     // so we spawn a script that waits, kills processes, copies, and restarts.
     let daemon_label = format!("com.carriez.{}_service", app_name);
     let agent_label = format!("com.carriez.{}_server", app_name);
@@ -1764,7 +1764,7 @@ fi
 # Agents have already been verified absent. Stop and verify any remaining GUI
 # processes as well so no process keeps the old bundle mapped across the swap.
 if ! stop_user_bundle_processes; then
-    echo "[root-update] FoxxDesk GUI process did not stop before bundle swap" >> {tmp_dir}/rustdesk_root_update.log
+    echo "[root-update] RustDesk GUI process did not stop before bundle swap" >> {tmp_dir}/rustdesk_root_update.log
     exit 1
 fi
 staged_bundle="{tmp_dir}/staged.app"
@@ -2199,11 +2199,11 @@ mod update_tests {
     #[test]
     fn update_tree_rejects_framework_root_symlink() {
         let test_dir = std::env::temp_dir().join(format!(
-            "foxxdesk-update-tree-framework-link-test-{}-{}",
+            "rustdesk-update-tree-framework-link-test-{}-{}",
             std::process::id(),
             hbb_common::rand::random::<u64>()
         ));
-        let app_dir = test_dir.join("FoxxDesk.app");
+        let app_dir = test_dir.join("RustDesk.app");
         let frameworks_dir = app_dir.join("Contents/Frameworks");
         let external_framework = test_dir.join("External.framework");
         std::fs::create_dir_all(&frameworks_dir).unwrap();
@@ -2223,16 +2223,16 @@ mod update_tests {
     #[test]
     fn update_tree_allows_internal_framework_symlink() {
         let test_dir = std::env::temp_dir().join(format!(
-            "foxxdesk-update-tree-internal-link-test-{}-{}",
+            "rustdesk-update-tree-internal-link-test-{}-{}",
             std::process::id(),
             hbb_common::rand::random::<u64>()
         ));
-        let framework_dir = test_dir.join("FoxxDesk.app/Contents/Frameworks/Test.framework");
+        let framework_dir = test_dir.join("RustDesk.app/Contents/Frameworks/Test.framework");
         let versions_dir = framework_dir.join("Versions");
         std::fs::create_dir_all(versions_dir.join("A")).unwrap();
         std::os::unix::fs::symlink("A", versions_dir.join("Current")).unwrap();
 
-        let result = validate_update_tree(&test_dir.join("FoxxDesk.app"), None);
+        let result = validate_update_tree(&test_dir.join("RustDesk.app"), None);
 
         std::fs::remove_dir_all(test_dir).unwrap();
         assert!(result.is_ok());
@@ -2241,7 +2241,7 @@ mod update_tests {
     #[test]
     fn update_app_identity_requires_matching_bundles() {
         let test_dir = std::env::temp_dir().join(format!(
-            "foxxdesk-update-identity-test-{}-{}",
+            "rustdesk-update-identity-test-{}-{}",
             std::process::id(),
             hbb_common::rand::random::<u64>()
         ));

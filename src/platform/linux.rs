@@ -493,7 +493,7 @@ mod tty_greeter_tests {
         assert!(!is_tty_greeter_props("Type=tty\nClass=user\n"));
         assert!(!is_tty_greeter_props("Type=wayland\nClass=greeter\n"));
 
-        let dir = std::env::temp_dir().join(format!("foxxdesk-tty-greeter-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rustdesk-tty-greeter-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("wayland-1.lock"), b"").unwrap();
@@ -3334,7 +3334,7 @@ pub fn uninstall_service(show_new_window: bool, _: bool) -> bool {
     log::info!("Uninstalling service...");
     let cp = switch_service(true);
     let app_name = crate::get_app_name().to_lowercase();
-    // systemctl kill foxxdesk --tray, execute cp first
+    // systemctl kill rustdesk --tray, execute cp first
     if !run_cmds_privileged(&format!(
         "{cp} systemctl disable {app_name}; systemctl stop {app_name};"
     )) {
@@ -3467,7 +3467,7 @@ pub fn is_x11() -> bool {
 fn get_shortcuts_inhibitor_app_id() -> String {
     if is_flatpak() {
         // In Flatpak, FLATPAK_ID is set automatically by the runtime to the app ID
-        // (e.g., "com.foxxdesk.client"). This is the most reliable source.
+        // (e.g., "com.rustdesk.RustDesk"). This is the most reliable source.
         // Fall back to constructing from app name if not available.
         match std::env::var("FLATPAK_ID") {
             Ok(id) if !id.is_empty() => format!("{}.desktop", id),

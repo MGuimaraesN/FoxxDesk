@@ -18,8 +18,6 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-          # The rebrand gate needs vendor/rustdesk and the merges that brought it in.
-          fetch-depth: 0
 
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
@@ -33,9 +31,7 @@ jobs:
             https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           printf '%s  %s\n' 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8 "$archive" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
-          # flutter-build.yml is the unmodified RustDesk file. FoxxDesk runs foxxdesk-flutter-build.yml.
-          git ls-files '.github/workflows/*.yml' | grep -vx '.github/workflows/flutter-build.yml' |
-            xargs "$RUNNER_TEMP/actionlint" -shellcheck='' -pyflakes='' \
+          "$RUNNER_TEMP/actionlint" -shellcheck='' -pyflakes='' \
             -ignore '^constant expression "false" in condition\.'
 
       - name: Validate internal documentation links
@@ -64,8 +60,8 @@ jobs:
         shell: bash
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r scripts/rebrand_requirements.txt
-          for run in 1 2; do
-            python scripts/apply_foxxdesk_rebrand.py --in-place --vendor-ref origin/vendor/rustdesk
+          for run in --dry-run --in-place --in-place; do
+            python scripts/apply_foxxdesk_rebrand.py "$run"
             if [ -n "$(git status --porcelain)" ]; then
               git status --short
               git diff --stat

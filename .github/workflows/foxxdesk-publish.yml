@@ -1,8 +1,7 @@
 name: FoxxDesk package publication
 
-# Called once per platform group, right after that group's build jobs, so a failure elsewhere
-# never holds back the packages that are ready. Each file is audited, checked against the signing
-# policy and uploaded on its own; scripts/foxxdesk_release.py documents the rules.
+# FoxxDesk Build calls this once per group after the build matrix finishes.
+# scripts/foxxdesk_release.py checks identity and signing policy before each upload.
 on:
   workflow_call:
     inputs:

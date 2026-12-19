@@ -265,7 +265,7 @@ BOOL DeviceCreateWithLifetime(SW_DEVICE_LIFETIME *lifetime, PHSWDEVICE hSwDevice
     DeviceCreateCallbackContext callbackContext = { hEvent, lifetime, E_FAIL, };
 
     SW_DEVICE_CREATE_INFO createInfo = { 0 };
-    PCWSTR description = L"FoxxDesk Idd Driver";
+    PCWSTR description = L"RustDesk Idd Driver";
 
     // These match the Pnp id's in the inf file so OS will load the driver when the device is created
     PCWSTR instanceId = L"RustDeskIddDriver";

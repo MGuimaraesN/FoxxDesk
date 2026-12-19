@@ -503,12 +503,12 @@ mod tests {
     #[test]
     fn classifies_mount_point_state_from_metadata_and_mountinfo() {
         let mount_point = std::env::temp_dir().join(format!(
-            "foxxdesk-fuse-mount-state-test-{}-{}",
+            "rustdesk-fuse-mount-state-test-{}-{}",
             std::process::id(),
             line!()
         ));
         let mountinfo = format!(
-            "123 1 0:45 / {} rw,nosuid,nodev - fuse.foxxdesk foxxdesk rw\n",
+            "123 1 0:45 / {} rw,nosuid,nodev - fuse.rustdesk rustdesk rw\n",
             mount_point.display()
         );
 
@@ -533,7 +533,7 @@ mod tests {
     #[cfg(target_family = "unix")]
     fn rejects_symlink_mount_point() {
         let base = std::env::temp_dir().join(format!(
-            "foxxdesk-fuse-symlink-test-{}-{}",
+            "rustdesk-fuse-symlink-test-{}-{}",
             std::process::id(),
             line!()
         ));

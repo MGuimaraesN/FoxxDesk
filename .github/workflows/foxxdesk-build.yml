@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       publish_release:
-        description: "Publish each package to the release of this commit as soon as it passes its checks"
+        description: "Publish eligible packages after building and auditing this commit"
         type: boolean
         default: false
       release_tag:
@@ -21,7 +21,7 @@ on:
         type: string
         default: ""
       smart_cache:
-        description: "Reuse cached builders and dependencies (ignored when publishing)"
+        description: "Reuse cached dependencies (ignored when publishing)"
         type: boolean
         default: true
       signpath_msi:
@@ -85,7 +85,7 @@ jobs:
           PYVALID
 
   prepare-release:
-    if: inputs.publish_release
+    if: inputs.publish_release && github.repository == 'MGuimaraesN/FoxxDesk'
     needs: [check]
     runs-on: ubuntu-24.04
     permissions:
@@ -103,6 +103,12 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.12"
+
+      - name: Verify branding and connection defaults before creating a release
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r scripts/rebrand_requirements.txt
+          python scripts/apply_foxxdesk_rebrand.py --in-place
+          git diff --quiet || { echo "::error::Commit the rebrand before publishing"; exit 1; }
 
       - name: Archive the source with the submodule
         run: |
@@ -135,11 +141,10 @@ jobs:
       (needs.prepare-release.result == 'success' ||
        (!inputs.publish_release && needs.prepare-release.result == 'skipped'))
     permissions:
-      contents: write
+      contents: read
       actions: read
-      packages: write
     name: FoxxDesk reusable Flutter build
-    uses: ./.github/workflows/foxxdesk-flutter-build.yml
+    uses: ./.github/workflows/flutter-build.yml
     secrets: inherit
     with:
       upload-artifact: true
@@ -150,10 +155,6 @@ jobs:
       smart-cache: ${{ inputs.smart_cache && !inputs.publish_release }}
       publish-release: ${{ inputs.publish_release }}
       collect-packages: true
-      # FoxxDesk publishes through the audited per-group jobs (publish-packages) instead of the
-      # upstream per-job uploads, which draft-release turns off.
-      draft-release: true
-      publish-packages: ${{ inputs.publish_release }}
       skip-legacy-signing: ${{ inputs.signpath_msi }}
 
   audit-packages:
@@ -324,8 +325,36 @@ jobs:
             authenticode.json
           if-no-files-found: error
 
-  finalize-release:
+  publish:
     needs: [prepare-release, build]
+    if: ${{ !cancelled() && needs.prepare-release.result == 'success' && needs.build.result != 'skipped' }}
+    permissions:
+      actions: read
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows, pattern: "foxxdesk-package-windows-flutter-*" }
+          - { name: windows-sciter, pattern: "foxxdesk-package-windows-sciter-*" }
+          - { name: macos, pattern: "foxxdesk-package-macos-*" }
+          - { name: android, pattern: "foxxdesk-package-android-{aarch64,armv7,x86_64}" }
+          - { name: android-universal, pattern: "foxxdesk-package-android-universal" }
+          - { name: linux, pattern: "foxxdesk-package-linux-{x86_64,aarch64}*" }
+          - { name: linux-riscv64, pattern: "foxxdesk-package-linux-riscv64" }
+          - { name: linux-sciter, pattern: "foxxdesk-package-linux-sciter-*" }
+          - { name: appimage, pattern: "foxxdesk-package-appimage-*" }
+          - { name: flatpak, pattern: "foxxdesk-package-flatpak-*" }
+    uses: ./.github/workflows/foxxdesk-publish.yml
+    with:
+      name: ${{ matrix.name }}
+      pattern: ${{ matrix.pattern }}
+      tag: ${{ needs.prepare-release.outputs.tag }}
+      runner: ${{ matrix.name == 'macos' && 'macos-15' || 'ubuntu-24.04' }}
+      authenticode: ${{ startsWith(matrix.name, 'windows') }}
+
+  finalize-release:
+    needs: [prepare-release, publish]
     if: ${{ !cancelled() && needs.prepare-release.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -362,6 +391,8 @@ jobs:
     if: inputs.smoke_run != '' && inputs.smoke_platform == 'android-x86_64'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    env:
+      ANDROID_AVD_HOME: ${{ github.workspace }}/.android-avd
     permissions:
       contents: read
       actions: read
@@ -386,9 +417,11 @@ jobs:
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/emulator" >> "$GITHUB_PATH"
           sudo chmod a+rw /dev/kvm
+          mkdir -p "$ANDROID_AVD_HOME"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-35;google_apis;x86_64'
           printf 'no\n' | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd \
             --name FoxxDeskAudit --package 'system-images;android-35;google_apis;x86_64' --force
+          "$SDK/emulator/emulator" -list-avds | grep -Fx FoxxDeskAudit
       - name: Verify install, launch and uninstall
         run: |
           mkdir -p evidence

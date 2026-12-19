@@ -26,7 +26,7 @@ pub fn is_sync_clipboard_between_sessions_enabled() -> bool {
 }
 
 // This format is used to store the flag in the clipboard.
-const RUSTDESK_CLIPBOARD_OWNER_FORMAT: &'static str = "dyn.com.foxxdesk.owner";
+const RUSTDESK_CLIPBOARD_OWNER_FORMAT: &'static str = "dyn.com.rustdesk.owner";
 
 // Add special format for Excel XML Spreadsheet
 const CLIPBOARD_FORMAT_EXCEL_XML_SPREADSHEET: &'static str = "XML Spreadsheet";
@@ -286,7 +286,7 @@ fn append_owner_marker(mut data: Vec<ClipboardData>, side: ClipboardSide) -> Vec
         side.get_owner_data(),
     ));
     // The Windows setter stops at the first format it fails to write, so a marker placed
-    // last can be skipped, leaving content FoxxDesk no longer recognizes as its own.
+    // last can be skipped, leaving content RustDesk no longer recognizes as its own.
     #[cfg(target_os = "windows")]
     data.insert(0, marker);
     #[cfg(not(target_os = "windows"))]

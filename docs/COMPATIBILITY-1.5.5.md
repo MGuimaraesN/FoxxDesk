@@ -21,7 +21,7 @@ A comparação entre RustDesk 1.5.4 e 1.5.5 manteve o gitlink de `hbb_common`, o
 | iOS | ARM64 | Runner macOS, SDK do Xcode e toolchain do workflow | Biblioteca Rust estática e build do app sem assinatura. O workflow não publica IPA instalável |
 | Web | Navegador | Runtime JavaScript separado | Job desabilitado na matriz atual, sem pacote oficial |
 
-O vcpkg para os alvos regulares continua em `9e593bb18ea69cc5095e012465dcd675a822ed0d`. A revisão ARMv7 continua em `6f29f12e82a8293156836ad81cc9bf5af41fe836`. O ajuste no Windows usa os ZIPs oficiais dos mesmos SDKs Flutter e SHA-256 do manifesto oficial. O ajuste no RISC-V mantém o compilador cruzado e instala os runtimes GCC Multi-Arch na mesma transação.
+O vcpkg para os alvos regulares continua em `9e593bb18ea69cc5095e012465dcd675a822ed0d`. A revisão ARMv7 continua em `6f29f12e82a8293156836ad81cc9bf5af41fe836`. O ajuste no Windows usa os ZIPs oficiais dos mesmos SDKs Flutter e SHA-256 do manifesto oficial. O RISC-V usa a instalação de dependências Multi-Arch do upstream. No macOS Intel, o compilador vem do Xcode. Os pacotes Flatpak usam flatpak-builder 1.4 com o SDK 24.08.
 
 O Sciter legado continua com Rust 1.75 onde o workflow o exige, inclusive a restrição histórica de ABI no ecossistema macOS ARM. A matriz atual do fork empacota macOS com Flutter. O Dockerfile do repositório descreve um ambiente de compilação, sem imagem oficial de usuário final incluída na release.
 

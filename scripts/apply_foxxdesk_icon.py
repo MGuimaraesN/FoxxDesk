@@ -318,7 +318,8 @@ def backup_file(root: Path, rel: str, backup_root: Path) -> None:
     shutil.copy2(src, dst)
 
 
-def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_root: Path, report: list[str]) -> str:
+def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_root: Path, report: list[str],
+                     changes: dict[str, bytes] | None = None) -> str:
     rel = rel.replace("\\", "/")
     if rel in EXCLUDED:
         report.append(f"- excluido por regra: `{rel}`")
@@ -333,6 +334,8 @@ def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_ro
         return "unchanged"
 
     if dry_run:
+        if changes is not None:
+            changes[rel] = data
         action = "sera atualizado" if existed else "sera criado"
         report.append(f"- {action}: `{rel}`")
         return "planned"
@@ -350,7 +353,8 @@ def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_ro
     return "written"
 
 
-def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int, int], update_ios_contents: bool) -> tuple[list[str], dict[str, int], Path]:
+def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int, int], update_ios_contents: bool,
+             changes: dict[str, bytes] | None = None) -> tuple[list[str], dict[str, int], Path]:
     src_path = root / source_rel
     if not src_path.exists():
         raise FileNotFoundError(f"Arquivo fonte nao encontrado: {src_path}")
@@ -366,7 +370,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
         for item in ALL_IMAGE_ASSETS:
             try:
                 data = png_bytes(src, item["size"], item.get("mode", "RGBA"), ios_bg, bool(item.get("round_mask")))
-                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report)
+                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
                 report.append(f"- ERRO PNG `{item['path']}`: {exc}")
@@ -375,7 +379,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
         for item in SVG_ASSETS:
             try:
                 data = svg_bytes(src, item["width"], item["height"], item["viewBox"])
-                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report)
+                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
                 report.append(f"- ERRO SVG `{item['path']}`: {exc}")
@@ -384,7 +388,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
         for item in ICO_ASSETS:
             try:
                 data = ico_bytes(src, item["render_size"], item["ico_sizes"])
-                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report)
+                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
                 report.append(f"- ERRO ICO `{item['path']}`: {exc}")
@@ -393,7 +397,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
         for item in ICNS_ASSETS:
             try:
                 data = icns_bytes(src, item["size"])
-                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report)
+                status = write_if_changed(root, item["path"], data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
                 report.append(f"- ERRO ICNS `{item['path']}`: {exc}")
@@ -402,7 +406,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
         if update_ios_contents:
             try:
                 data = ios_contents_json_bytes()
-                status = write_if_changed(root, EXPECTED_CONTENTS_JSON_PATH, data, dry_run, backup_root, report)
+                status = write_if_changed(root, EXPECTED_CONTENTS_JSON_PATH, data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
                 report.append(f"- ERRO JSON `{EXPECTED_CONTENTS_JSON_PATH}`: {exc}")
