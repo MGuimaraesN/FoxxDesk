@@ -50,9 +50,11 @@ class FakeGitHub:
 
 
 def fake_audit(path, identity):
-    platform, kind = FORMATS[path.suffix.lower()]
-    return {"status": "APROVADO", "sha256": digest(path.read_bytes()), "plataforma": platform, "formato": kind,
-            "assinatura": "PENDENTE" if platform == "Windows" else "NÃO APLICÁVEL"}
+    platform, kind = FORMATS.get(path.suffix.lower(), ("Linux", "Arch"))
+    data = path.read_bytes()
+    return {"status": "REPROVADO" if data == b"invalid" else "APROVADO", "sha256": digest(data),
+            "plataforma": platform, "formato": kind, "certificados_sha256": [digest(data)],
+            "assinatura": "APROVADO" if data == b"production" else "PENDENTE"}
 
 
 class ReleasePublication(unittest.TestCase):
@@ -68,12 +70,15 @@ class ReleasePublication(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.addCleanup(self.temp.cleanup)
 
-    def publish(self, files):
+    def publish(self, files, authenticode=None):
         packages = self.root / "packages"
         for name, data in files.items():
             (packages / name).parent.mkdir(parents=True, exist_ok=True)
             (packages / name).write_bytes(data)
         args = argparse.Namespace(tag=TAG, packages=packages, status=self.root / "status/group.json", authenticode=None)
+        if authenticode is not None:
+            args.authenticode = self.root / "windows.json"
+            args.authenticode.write_text(json.dumps({"commit": SHA, "configured": True, "files": authenticode}))
         return release.publish(args), json.loads(args.status.read_text())
 
     def test_each_eligible_package_is_published_and_the_others_are_reported(self):
@@ -81,15 +86,16 @@ class ReleasePublication(unittest.TestCase):
         code, status = self.publish({f"foxxdesk-{VERSION}-x86_64.deb": b"deb",
                                      f"foxxdesk-{VERSION}-aarch64.deb": b"rebuilt",
                                      f"foxxdesk-{VERSION}-x86_64.exe": b"unsigned exe",
-                                     f"foxxdesk-{VERSION}-aarch64.dmg": b"unapproved dmg"})
+                                     f"foxxdesk-{VERSION}-aarch64.dmg": b"invalid",
+                                     f"foxxdesk-{VERSION}-armv7.apk": b"invalid"})
 
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertEqual(self.github.assets[f"foxxdesk-{VERSION}-x86_64.deb"]["digest"], f"sha256:{digest(b'deb')}")
         self.assertEqual(self.github.assets[f"foxxdesk-{VERSION}-aarch64.deb"]["digest"],
                          f"sha256:{digest(b'earlier build')}")
-        self.assertNotIn(f"foxxdesk-{VERSION}-x86_64.exe", self.github.assets)
+        self.assertIn(f"foxxdesk-{VERSION}-x86_64.exe", self.github.assets)
         self.assertNotIn(f"foxxdesk-{VERSION}-aarch64.dmg", self.github.assets)
-        self.assertEqual(status[f"foxxdesk-{VERSION}-x86_64.exe"]["reason"], release.WINDOWS_UNCONFIGURED)
+        self.assertNotIn(f"foxxdesk-{VERSION}-armv7.apk", self.github.assets)
         self.assertIn("earlier upload", status[f"foxxdesk-{VERSION}-aarch64.deb"]["note"])
 
     def test_finalize_rejects_another_commits_evidence(self):
@@ -98,18 +104,36 @@ class ReleasePublication(unittest.TestCase):
             release.finalize(argparse.Namespace(tag=TAG, status_dir=self.root, files=[]))
         self.assertEqual(self.github.assets, {})
 
-    def test_release_lists_checksums_and_pending_packages_as_prerelease(self):
-        self.publish({f"foxxdesk-{VERSION}-x86_64.deb": b"deb", f"foxxdesk-{VERSION}-x86_64.exe": b"unsigned exe"})
-        pending = release.refresh(TAG, {}, final=True)
-
-        manifest = f"{digest(b'deb')}  foxxdesk-{VERSION}-x86_64.deb\n".encode()
+    def test_full_release_without_production_keys(self):
+        files = {name: name.encode() for name in release.required_packages(VERSION)}
+        code, _ = self.publish(files)
+        self.assertEqual(code, 0)
+        self.assertEqual(set(self.github.assets), set(files))
+        release.finalize(argparse.Namespace(tag=TAG, status_dir=self.root / "status", files=[]))
+        manifest = "".join(f"{digest(files[name])}  {name}\n" for name in sorted(files)).encode()
         self.assertEqual(self.github.assets[release.SUMS]["digest"], f"sha256:{digest(manifest)}")
-        self.assertEqual(len(pending), 25)
-        self.assertTrue(self.github.release["prerelease"])
         body = self.github.release["body"]
         self.assertTrue(body.startswith("Notes"))
-        self.assertIn("**1 of 26 packages published.**", body)
-        self.assertIn(f"| foxxdesk-{VERSION}-x86_64.exe | Windows | {release.WINDOWS_UNCONFIGURED}", body)
+        self.assertIn("**26 of 26 packages published.**", body)
+        self.assertEqual(body.count("| Windows | No verified Authenticode |"), 5)
+        self.assertEqual(body.count("| Android | No (Android debug key) |"), 4)
+        self.assertEqual(body.count("| macOS | No verified Developer ID and notarization |"), 2)
+
+    def test_signature_evidence_applies_only_to_the_verified_bytes(self):
+        exe, msi, other = (f"foxxdesk-{VERSION}-{suffix}" for suffix in ("x86_64.exe", "x86_64.msi", "aarch64.exe"))
+        files = {exe: b"production", msi: b"unsigned", other: b"changed",
+                 f"foxxdesk-{VERSION}-universal-signed.apk": b"production", f"foxxdesk-{VERSION}-aarch64.dmg": b"production"}
+        code, _ = self.publish(files, {exe: {"valid": True, "sha256": digest(files[exe])},
+                                       msi: {"valid": False, "sha256": digest(files[msi])},
+                                       other: {"valid": True, "sha256": digest(b"original")}})
+        self.assertEqual(code, 1)
+        self.assertNotIn(other, self.github.assets)
+        body = self.github.release["body"]
+        self.assertTrue(self.github.release["prerelease"])
+        self.assertIn(f"{exe}) | Windows | Verified Authenticode |", body)
+        self.assertIn(f"{msi}) | Windows | No verified Authenticode |", body)
+        self.assertIn("universal.apk) | Android | Android release key |", body)
+        self.assertIn("aarch64.dmg) | macOS | Developer ID and notarization |", body)
 
 
 if __name__ == "__main__":

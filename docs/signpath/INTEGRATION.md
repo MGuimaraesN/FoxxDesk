@@ -40,7 +40,7 @@ O piloto desabilita o assinador legado durante a compilação. O pacote de saíd
 
 O inventário deve identificar proprietário, revisão, licença e hash de cada insumo. Para o cache e binários de terceiros, use os [requisitos de origem](https://docs.signpath.io/origin-verification/) e os [requisitos de licenciamento](https://signpath.org/terms). A capacidade de redistribuir um componente não comprova que ele se enquadra na assinatura OSS. A liberação exige confirmação específica sobre Sciter, Amyuni e binários de impressão.
 
-Na publicação, o job `authenticode` de [foxxdesk-publish.yml](../../.github/workflows/foxxdesk-publish.yml) verifica cada pacote Windows no Windows: assinatura pública válida, timestamp e o certificado aprovado. Só os arquivos aprovados, com o mesmo SHA-256 da verificação e da auditoria estática, são anexados à release; sem `FOXXDESK_WINDOWS_CERT_SHA256`, os pacotes Windows ficam pendentes. O piloto produz evidência de validação, sem anexar arquivos à release. Integrar a assinatura dos EXEs e MSIs no build full quando o escopo estiver aprovado.
+Na publicação, o job `authenticode` de [foxxdesk-publish.yml](../../.github/workflows/foxxdesk-publish.yml) verifica cada pacote Windows no Windows: assinatura pública válida, timestamp e o certificado aprovado. O SHA-256 do relatório deve coincidir com o da auditoria estática. Sem `FOXXDESK_WINDOWS_CERT_SHA256` ou se a verificação da assinatura falhar, a release inclui os pacotes aprovados pela auditoria e os identifica como sem Authenticode verificado. O piloto produz evidência de validação, sem anexar arquivos à release. Integrar a assinatura dos EXEs e MSIs no build full quando o escopo estiver aprovado.
 
 ## Atribuição após aprovação
 

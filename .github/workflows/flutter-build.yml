@@ -91,8 +91,9 @@ env:
   VERSION: "1.5.5"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
-  ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
+  HAS_ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY != '' }}
   MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
+  MACOS_NOTARIZE: ${{ secrets.MACOS_NOTARIZE_JSON != '' || !inputs.collect-packages }}
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
   SIGN_BASE_URL: "${{ !inputs.skip-legacy-signing && secrets.SIGN_BASE_URL || '' }}-2"
@@ -502,12 +503,15 @@ jobs:
           name: foxxdesk-unsigned-windows-${{ matrix.job.arch }}
           path: foxxdesk
 
-      - name: Sign rustdesk files
+      - name: Sign Windows payload
+        id: sign-payload
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          pip3 install --only-binary=:all: --require-hashes -r .github/requirements/sign-files.txt
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./foxxdesk/
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory foxxdesk -Payload
 
       - name: Verify Windows Flutter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
@@ -521,19 +525,8 @@ jobs:
             throw "RustDesk reports version '$reportedVersion', expected '$env:VERSION'"
           }
 
-      - name: Verify template payload signatures
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: powershell
-        run: |
-          Get-ChildItem ./foxxdesk -Recurse -File -ErrorAction Stop |
-            Where-Object { $_.Extension -eq '.exe' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
-            ForEach-Object {
-              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName -ErrorAction Stop
-              if ($signature.Status -ne 'Valid') { throw "Invalid template payload signature: $($_.FullName) ($($signature.Status))" }
-            }
-
       - name: Build template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         shell: bash
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
@@ -545,7 +538,7 @@ jobs:
           cp ./target/${{ matrix.job.target }}/release/foxxdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
 
       - name: Upload unsigned template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-unsigned-packer-template-${{ matrix.job.arch }}
@@ -586,7 +579,6 @@ jobs:
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
           mv $msi.FullName ../../SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
-          sha256sum ../../SignOutput/foxxdesk-*.msi
 
       - name: Build pre-built MSI template
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
@@ -636,11 +628,14 @@ jobs:
           name: foxxdesk-unsigned-msi-template-${{ matrix.job.arch }}
           path: ./msi-template
 
-      - name: Sign rustdesk self-extracted file
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+      - name: Sign Windows packages
+        if: steps.sign-payload.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory SignOutput
 
       - name: Upload signed Windows Flutter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
@@ -806,12 +801,15 @@ jobs:
           name: foxxdesk-unsigned-windows-${{ matrix.job.arch }}
           path: Release
 
-      - name: Sign rustdesk files
+      - name: Sign Windows payload
+        id: sign-payload
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          pip3 install --only-binary=:all: --require-hashes -r .github/requirements/sign-files.txt
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./Release/
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory Release -Payload
 
       - name: Verify Windows Sciter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
@@ -825,19 +823,8 @@ jobs:
             throw "RustDesk reports version '$reportedVersion', expected '$env:VERSION'"
           }
 
-      - name: Verify template payload signatures
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: powershell
-        run: |
-          Get-ChildItem ./Release -Recurse -File -ErrorAction Stop |
-            Where-Object { $_.Extension -eq '.exe' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
-            ForEach-Object {
-              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName -ErrorAction Stop
-              if ($signature.Status -ne 'Valid') { throw "Invalid template payload signature: $($_.FullName) ($($signature.Status))" }
-            }
-
       - name: Build template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         shell: bash
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
@@ -849,7 +836,7 @@ jobs:
           cp ./target/${{ matrix.job.target }}/release/foxxdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
 
       - name: Upload unsigned template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-unsigned-packer-template-${{ matrix.job.arch }}
@@ -867,11 +854,14 @@ jobs:
           mkdir -p ./SignOutput
           mv ./target/release/foxxdesk-portable-packer.exe ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
 
-      - name: Sign rustdesk self-extracted file
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput/
+      - name: Sign Windows packages
+        if: steps.sign-payload.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory SignOutput
 
       - name: Upload signed Windows Sciter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
@@ -1066,7 +1056,9 @@ jobs:
           submodules: recursive
 
       - name: Import the codesign cert
-        if: env.MACOS_P12_BASE64 != null
+        id: import-cert
+        if: env.MACOS_P12_BASE64 != ''
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         uses: apple-actions/import-codesign-certs@253ddeeac23f2bdad1646faac5c8c2832e800071 # v1
         with:
           p12-file-base64: ${{ secrets.MACOS_P12_BASE64 }}
@@ -1075,13 +1067,17 @@ jobs:
           keychain-password: ${{ secrets.MACOS_P12_PASSWORD }}
 
       - name: Check sign and import sign key
-        if: env.MACOS_P12_BASE64 != null
+        id: check-cert
+        if: steps.import-cert.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         run: |
           security default-keychain -s rustdesk.keychain
           security find-identity -v
 
       - name: Import notarize key
-        if: env.MACOS_P12_BASE64 != null
+        id: notary-key
+        if: steps.check-cert.outcome == 'success' && env.MACOS_NOTARIZE == 'true'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         uses: timheuer/base64-to-file@adaa40c0c581f276132199d4cf60afa07ce60eac # v1.2
         with:
           # https://gregoryszorc.com/docs/apple-codesign/stable/apple_codesign_rcodesign.html#notarizing-and-stapling
@@ -1090,7 +1086,9 @@ jobs:
           encodedString: ${{ secrets.MACOS_NOTARIZE_JSON }}
 
       - name: Install rcodesign tool
-        if: env.MACOS_P12_BASE64 != null
+        id: notary-tool
+        if: steps.notary-key.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         shell: bash
         run: |
           pushd /tmp
@@ -1284,7 +1282,9 @@ jobs:
           path: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg # can not upload the directory directly or tar.gz, which destroy the link structure, causing the codesign failed
 
       - name: Codesign app and create signed dmg
-        if: env.MACOS_P12_BASE64 != null && env.UPLOAD_ARTIFACT == 'true'
+        id: sign-dmg
+        if: env.UPLOAD_ARTIFACT == 'true' && steps.check-cert.outcome == 'success' && (env.MACOS_NOTARIZE != 'true' || steps.notary-tool.outcome == 'success')
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         run: |
           # Patch create-dmg to give more attempts to unmount image
           CREATE_DMG="$(command -v create-dmg)"
@@ -1293,8 +1293,6 @@ jobs:
           # Unlock keychain
           security default-keychain -s rustdesk.keychain
           security unlock-keychain -p ${{ secrets.MACOS_P12_PASSWORD }} rustdesk.keychain
-          # start sign the FoxxDesk.app and dmg
-          rm -rf *.dmg || true
           # the identity secret carries its own shell quoting, so expand it inline like the dmg codesign below
           bash ./.github/scripts/sign-macos-app.sh \
             ./flutter/build/macos/Build/Products/Release/FoxxDesk.app \
@@ -1310,7 +1308,9 @@ jobs:
           create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
           codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
           # notarize the foxxdesk-${{ env.VERSION }}.dmg
-          rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple foxxdesk-${{ env.VERSION }}.dmg
+          if [[ "$MACOS_NOTARIZE" == true ]]; then
+            rcodesign notary-submit --api-key-path "${{ github.workspace }}/rustdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
+          fi
 
       - name: Rename rustdesk
         if: env.UPLOAD_ARTIFACT == 'true'
@@ -1319,8 +1319,10 @@ jobs:
           VERSION: ${{ env.VERSION }}
           ARCH: ${{ matrix.job.arch }}
         run: |
-          if [ -f "foxxdesk-${VERSION}.dmg" ]; then
+          if [[ "${{ steps.sign-dmg.outcome }}" == success ]]; then
               mv "foxxdesk-${VERSION}.dmg" "foxxdesk-${VERSION}-${ARCH}.dmg"
+          elif [[ -n "$MACOS_P12_BASE64" ]]; then
+              echo "::warning::macOS signing or notarization failed. Keeping the original DMG."
           fi
           test -f "foxxdesk-${VERSION}-${ARCH}.dmg"
 
@@ -1857,10 +1859,14 @@ jobs:
           BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
+          if [[ "${{ inputs.collect-packages }}" == true ]]; then
+            cp -r signed-apk audit-apk
+          fi
 
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         name: Sign app APK
-        if: env.ANDROID_SIGNING_KEY != null
+        if: env.HAS_ANDROID_SIGNING_KEY == 'true'
+        continue-on-error: ${{ inputs.collect-packages }}
         id: sign-rustdesk
         with:
           releaseDirectory: ./signed-apk
@@ -1872,24 +1878,51 @@ jobs:
           # env.ANDROID_SIGN_TOOL_VERSION is set by Step "Setup sign tool version variable"
           BUILD_TOOLS_VERSION: ${{ env.ANDROID_SIGN_TOOL_VERSION }}
 
+      - &select-apk
+        name: Select verified APK for audit
+        id: select-apk
+        if: inputs.collect-packages && inputs.upload-artifact
+        shell: bash
+        env:
+          SIGNED_APK: ${{ steps.sign-rustdesk.outputs.signedReleaseFile }}
+          SIGN_RESULT: ${{ steps.sign-rustdesk.outcome }}
+          FALLBACK_KEYSTORE: ${{ secrets.FOXXDESK_ANDROID_FALLBACK_KEYSTORE }}
+          FALLBACK_PASSWORD: ${{ secrets.FOXXDESK_ANDROID_FALLBACK_PASSWORD }}
+        run: |
+          verifier="$ANDROID_HOME/build-tools/$ANDROID_SIGN_TOOL_VERSION/apksigner"
+          if [[ "$SIGN_RESULT" == success ]] && "$verifier" verify "$SIGNED_APK"; then
+            cp "$SIGNED_APK" audit-apk/*.apk
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$SIGN_RESULT" != skipped ]]; then
+              echo "::warning::Android production signing failed. Using the persistent FoxxDesk debug key."
+            fi
+            umask 077
+            keystore="$(mktemp "$RUNNER_TEMP/foxxdesk-XXXXXX.p12")"
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "${FALLBACK_KEYSTORE:?Missing FoxxDesk fallback keystore}" | base64 --decode > "$keystore"
+            unset FALLBACK_KEYSTORE
+            "$verifier" sign --ks "$keystore" --ks-type PKCS12 --ks-pass env:FALLBACK_PASSWORD audit-apk/*.apk
+            "$verifier" verify audit-apk/*.apk
+          fi
+
       - name: Upload Artifacts
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: steps.sign-rustdesk.outcome == 'success' && inputs.upload-artifact && (!inputs.collect-packages || steps.select-apk.outputs.verified == 'true')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Upload android-${{ matrix.job.arch }} package for audit
-        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: inputs.collect-packages && inputs.upload-artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-package-android-${{ matrix.job.arch }}
           if-no-files-found: error
-          path: |
-            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+          path: audit-apk/*.apk
 
       - name: Publish signed apk package
-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY == 'true' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -1897,17 +1930,8 @@ jobs:
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
-      - name: Upload android-${{ matrix.job.arch }} package for audit
-        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: foxxdesk-package-android-${{ matrix.job.arch }}
-          if-no-files-found: error
-          path: |
-            signed-apk/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
-
       - name: Publish unsigned apk package
-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY != 'true' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2072,10 +2096,14 @@ jobs:
           BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
+          if [[ "${{ inputs.collect-packages }}" == true ]]; then
+            cp -r signed-apk audit-apk
+          fi
 
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         name: Sign app APK
-        if: env.ANDROID_SIGNING_KEY != null
+        if: env.HAS_ANDROID_SIGNING_KEY == 'true'
+        continue-on-error: ${{ inputs.collect-packages }}
         id: sign-rustdesk
         with:
           releaseDirectory: ./signed-apk
@@ -2087,24 +2115,25 @@ jobs:
           # env.ANDROID_SIGN_TOOL_VERSION is set by Step "Setup sign tool version variable"
           BUILD_TOOLS_VERSION: ${{ env.ANDROID_SIGN_TOOL_VERSION }}
 
+      - *select-apk
+
       - name: Upload Artifacts
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: steps.sign-rustdesk.outcome == 'success' && inputs.upload-artifact && (!inputs.collect-packages || steps.select-apk.outputs.verified == 'true')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Upload android-universal package for audit
-        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: inputs.collect-packages && inputs.upload-artifact
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: foxxdesk-package-android-universal
           if-no-files-found: error
-          path: |
-            ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
+          path: audit-apk/*.apk
 
       - name: Publish signed apk package
-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY == 'true' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
@@ -2112,17 +2141,8 @@ jobs:
           files: |
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
-      - name: Upload android-universal package for audit
-        if: ${{ inputs.collect-packages && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: foxxdesk-package-android-universal
-          if-no-files-found: error
-          path: |
-            signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
-
       - name: Publish unsigned apk package
-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY != 'true' && env.UPLOAD_ARTIFACT == 'true') }}
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true

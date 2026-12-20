@@ -29,9 +29,6 @@ SUMS = "SHA256SUMS"
 BEGIN, END = "<!-- foxxdesk-status:begin -->", "<!-- foxxdesk-status:end -->"
 DATA = re.compile(r"<!-- foxxdesk-status-data (\{.*?\}) -->", re.S)
 PUBLISHED = "published"
-WINDOWS_UNCONFIGURED = ("Needs a valid, timestamped Authenticode signature from the approved certificate; "
-                        "FOXXDESK_WINDOWS_CERT_SHA256 is not configured and the build is not signed")
-ANDROID_DEBUG = "Signed with the Android debug certificate; configure the ANDROID_SIGNING_KEY secrets"
 
 
 class ReleaseError(RuntimeError):
@@ -193,27 +190,35 @@ def authenticode_records(path: Path | None) -> dict | None:
 
 
 def published_certificates(tag: str, release: dict, assets: dict, identity: dict) -> set[str] | None:
-    apk = next((name for name in sorted(assets) if name.endswith(".apk")), None)
-    if apk is None:
-        return None
     with tempfile.TemporaryDirectory() as directory:
-        gh("release", "download", tag, "--repo", repo(), "--pattern", apk, "--dir", directory)
-        return set(audit(Path(directory) / apk, identity).get("certificados_sha256", []))
+        for apk in sorted(name for name in assets if name.endswith(".apk")):
+            gh("release", "download", tag, "--repo", repo(), "--pattern", apk, "--dir", directory)
+            record = audit(Path(directory) / apk, identity)
+            if record["status"] != PASS:
+                raise ReleaseError(f"Cannot verify previously published APK: {apk}")
+            if record["assinatura"] == PASS:
+                return set(record["certificados_sha256"])
+    return None
 
 
-def check_signature(name: str, path: Path, record: dict, authenticode: dict | None) -> str:
-    """Empty when the package meets the signing requirement for public distribution, else the reason."""
+def production_signature(path: Path, record: dict, authenticode: dict | None) -> str:
     if record["plataforma"] == "Windows":
-        if authenticode is None:
-            return WINDOWS_UNCONFIGURED
-        verified = authenticode.get(path.name, {})
-        if not verified.get("valid") or verified.get("sha256") != record["sha256"]:
-            return f"Authenticode verification failed: {verified.get('reason') or 'no result for this file'}"
-    if record["formato"] == "APK" and record["assinatura"] != PASS:
-        return ANDROID_DEBUG
-    if record["formato"] == "DMG" and record["assinatura"] != PASS:
-        return "macOS distribution assessment failed; check Developer ID signing and notarization"
-    return ""
+        verified = (authenticode or {}).get(path.name)
+        if verified and verified.get("sha256") != record["sha256"]:
+            raise ReleaseError("Package SHA-256 differs from the Authenticode report")
+        if verified and verified.get("valid") is True:
+            return "Verified Authenticode"
+        if authenticode is not None:
+            reason = (verified or {}).get("reason") or "no result for this file"
+            print(f"::warning::{path.name}: Authenticode verification failed: {reason}")
+        return "No verified Authenticode"
+    if record["formato"] == "APK":
+        if not record.get("certificados_sha256"):
+            raise ReleaseError("Missing Android signing certificate fingerprint")
+        return "Android release key" if record["assinatura"] == PASS else "No (Android debug key)"
+    if record["formato"] == "DMG":
+        return "Developer ID and notarization" if record["assinatura"] == PASS else "No verified Developer ID and notarization"
+    return "N/A"
 
 
 def publish(args: argparse.Namespace) -> int:
@@ -235,30 +240,28 @@ def publish(args: argparse.Namespace) -> int:
             print(f"::warning::{path.name} is not part of the distribution matrix and was not published")
             continue
         record = audit(path, identity)
-        entry = {"state": "blocked", "sha256": record["sha256"], "run": run_url(), "commit": sha}
-        if record["status"] != PASS:
-            entry.update(state="failed", reason=f"Package inspection failed: {record.get('nota', record['status'])}")
-            failed = True
-        elif reason := check_signature(name, path, record, authenticode):
-            entry["reason"] = reason
-        else:
-            if record["formato"] == "APK":
-                certificates = set(record.get("certificados_sha256", []))
+        entry = {"sha256": record["sha256"], "run": run_url(), "commit": sha}
+        try:
+            if record["status"] != PASS:
+                raise ReleaseError(f"Package inspection failed: {record.get('nota', record['status'])}")
+            signature = production_signature(path, record, authenticode)
+            if record["formato"] == "APK" and record["assinatura"] == PASS:
+                certificates = set(record["certificados_sha256"])
                 if reference is None:
                     reference = published_certificates(tag, release, assets, identity) or certificates
                 if certificates != reference:
-                    entry["reason"] = "Signed with a different certificate than the other APKs of this release"
-            if "reason" not in entry:
-                try:
-                    published, note = upload(tag, release, path, name)
-                    entry.update(state=PUBLISHED, sha256=published)
-                    if note:
-                        entry["note"] = note
-                except ReleaseError as error:
-                    entry.update(state="failed", reason=str(error))
-                    failed = True
+                    raise ReleaseError("Different production certificate than the other release APKs")
+            published, note = upload(tag, release, path, name)
+            entry.update(state=PUBLISHED, sha256=published)
+            if note:
+                entry["note"] = note
+            else:
+                entry["signature"] = signature
+        except ReleaseError as error:
+            entry.update(state="failed", reason=str(error))
+            failed = True
         statuses[name] = entry
-        level = {"published": "notice", "blocked": "warning"}.get(entry["state"], "error")
+        level = "notice" if entry["state"] == PUBLISHED else "error"
         print(f"::{level}::{name}: {entry['state']}. {entry.get('reason') or entry.get('note') or ''}".rstrip())
     args.status.parent.mkdir(parents=True, exist_ok=True)
     args.status.write_text(json.dumps(statuses, indent=2, sort_keys=True) + "\n")
@@ -280,8 +283,10 @@ def render(tag: str, version: str, entries: dict, assets: dict) -> str:
              "", f"Tag `{tag}` · commit `{tag_commit(tag)}`. Check downloads against `{SUMS}`: "
              f"`sha256sum --check --ignore-missing {SUMS}`.", ""]
     if available:
-        lines += ["### Available", "", "| Package | Platform | SHA-256 | Build |", "| --- | --- | --- | --- |"]
+        lines += ["### Available", "", "| Package | Platform | Production signature | SHA-256 | Build |",
+                  "| --- | --- | --- | --- | --- |"]
         lines += [f"| [{name}]({assets[name]['browser_download_url']}) | {platform_of(name)} | "
+                  f"{entries[name].get('signature', 'Unverified')} | "
                   f"`{entries[name]['sha256']}` | [run]({entries[name].get('run', '')}) |" for name in available]
         lines.append("")
     if pending:
@@ -312,7 +317,11 @@ def refresh(tag: str, statuses: dict, final: bool) -> list[str]:
         entry = dict(statuses.get(name) or previous.get(name) or {})
         asset = assets.get(name)
         if asset and asset.get("state") == "uploaded":
-            entry.update(state=PUBLISHED, sha256=(asset.get("digest") or "").removeprefix("sha256:"))
+            digest = (asset.get("digest") or "").removeprefix("sha256:")
+            if entry.get("sha256") != digest or "signature" not in entry:
+                prior = previous.get(name, {})
+                entry = dict(prior) if prior.get("sha256") == digest else {}
+            entry.update(state=PUBLISHED, sha256=digest)
             entry.pop("reason", None)
         elif entry.get("state") in (None, PUBLISHED):
             entry = {"state": "missing", "run": run_url(),
@@ -321,7 +330,7 @@ def refresh(tag: str, statuses: dict, final: bool) -> list[str]:
         entries[name] = entry
 
     others = {name: asset for name, asset in assets.items() if name != SUMS}
-    if others:
+    if final and others:
         manifest = checksum_manifest([list(others.values())])
         current = (assets.get(SUMS, {}).get("digest") or "").removeprefix("sha256:")
         if hashlib.sha256(manifest.encode()).hexdigest() != current:
