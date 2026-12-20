@@ -338,8 +338,7 @@ jobs:
           - { name: windows, pattern: "foxxdesk-package-windows-flutter-*" }
           - { name: windows-sciter, pattern: "foxxdesk-package-windows-sciter-*" }
           - { name: macos, pattern: "foxxdesk-package-macos-*" }
-          - { name: android, pattern: "foxxdesk-package-android-{aarch64,armv7,x86_64}" }
-          - { name: android-universal, pattern: "foxxdesk-package-android-universal" }
+          - { name: android, pattern: "foxxdesk-package-android-*" }
           - { name: linux, pattern: "foxxdesk-package-linux-{x86_64,aarch64}*" }
           - { name: linux-riscv64, pattern: "foxxdesk-package-linux-riscv64" }
           - { name: linux-sciter, pattern: "foxxdesk-package-linux-sciter-*" }
@@ -408,7 +407,7 @@ jobs:
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
             | jq -e --arg repo "$GITHUB_REPOSITORY" \
-              '.head_repository.full_name == $repo and .path == ".github/workflows/foxxdesk-build.yml"'
+              '.head_repository.full_name == $repo and .head_sha == env.GITHUB_SHA and .path == ".github/workflows/foxxdesk-build.yml"'
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
             --name foxxdesk-package-android-x86_64 --dir apk
       - name: Start an isolated Android emulator
@@ -476,7 +475,7 @@ jobs:
           [[ "$BUILD_RUN" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" \
             | jq -e --arg repo "$GITHUB_REPOSITORY" \
-              '.head_repository.full_name == $repo and .path == ".github/workflows/foxxdesk-build.yml" and .event == "workflow_dispatch"'
+              '.head_repository.full_name == $repo and .head_sha == env.GITHUB_SHA and .path == ".github/workflows/foxxdesk-build.yml" and .event == "workflow_dispatch"'
           gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" \
             --name "foxxdesk-package-$PACKAGE" --dir packages
 

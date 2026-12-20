@@ -1,9 +1,9 @@
 #!/bin/bash
 
 #
-# Script to build F-Droid release of FoxxDesk
+# Script to build F-Droid release of RustDesk
 #
-# Copyright (C) 2024, The FoxxDesk Authors
+# Copyright (C) 2024, The RustDesk Authors
 #               2024, Vasyl Gello <vasek.gello@gmail.com>
 #
 
@@ -302,12 +302,12 @@ prebuild)
 		fi
 	fi
 
-	# Patch the FoxxDesk sources
+	# Patch the RustDesk sources
 
 	git apply res/fdroid/patches/*.patch
 
 	# Generate bridge files using `FLUTTER_BRIDGE_VERSION`, which may differ
-	# from the Flutter version used to compile FoxxDesk library, and restore
+	# from the Flutter version used to compile RustDesk library, and restore
 	# the pubspec later
 
 	# Find first libclang.so and set BRIDGE_LLVM_PATH
@@ -365,7 +365,7 @@ prebuild)
 
 	unset BRIDGE_LLVM_PATH
 
-	# Install Flutter version for FoxxDesk library build
+	# Install Flutter version for RustDesk library build
 
 	prepare_flutter "${FLUTTER_VERSION}" "${HOME}/flutter"
 
@@ -458,7 +458,7 @@ build)
 
 	bash flutter/build_android_deps.sh "${ANDROID_ABI}"
 
-	# Build foxxdesk lib
+	# Build rustdesk lib
 
 	cargo ndk \
 		--platform 21 \

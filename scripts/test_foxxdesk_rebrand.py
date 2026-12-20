@@ -1,9 +1,11 @@
+import os
 import shutil
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from apply_foxxdesk_rebrand import check_submodule, connection_digest
+from apply_foxxdesk_rebrand import apply_changes, check_submodule, connection_digest
 from foxxdesk_identity import ROOT, SUBMODULE, identity_changes, identity_rules, read_profile
 
 
@@ -26,8 +28,22 @@ class Rebrand(unittest.TestCase):
         changes = identity_changes(self.root, self.identity)
         self.assertEqual(file.read_bytes(), original)
         self.assertEqual(changes, {path: expected})
-        file.write_bytes(changes[path])
+        apply_changes(self.root, changes)
         self.assertEqual(identity_changes(self.root, self.identity), {})
+
+    def test_failed_second_replacement_preserves_both_originals(self):
+        changes = {"Cargo.toml": b"first", "Cargo.lock": b"second"}
+        originals = {path: (self.root / path).read_bytes() for path in changes}
+        replace = os.replace
+
+        def fail_second(source, target):
+            if target == self.root / "Cargo.lock":
+                raise OSError("write failed")
+            replace(source, target)
+
+        with patch("os.replace", fail_second), self.assertRaises(OSError):
+            apply_changes(self.root, changes)
+        self.assertEqual({path: (self.root / path).read_bytes() for path in changes}, originals)
 
     def test_unknown_identifier_is_not_overwritten(self):
         path = self.root / "flutter/android/app/build.gradle"

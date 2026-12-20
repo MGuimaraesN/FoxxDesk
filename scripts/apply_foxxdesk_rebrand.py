@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import hashlib
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 
@@ -69,6 +73,28 @@ def plan(root: Path) -> dict[str, bytes]:
     return changes
 
 
+def apply_changes(root: Path, changes: dict[str, bytes]) -> None:
+    if not changes:
+        return
+    with TemporaryDirectory(dir=root) as directory, ExitStack() as rollback:
+        staged = []
+        for index, (path, data) in enumerate(changes.items()):
+            target = root / path
+            backup = Path(directory) / f"{index}.old"
+            pending = Path(directory) / f"{index}.new"
+            shutil.copy2(target, backup)
+            with pending.open("wb") as output:
+                output.write(data)
+                output.flush()
+                os.fsync(output.fileno())
+            shutil.copymode(target, pending)
+            staged.append((target, backup, pending))
+        for target, backup, pending in staged:
+            os.replace(pending, target)
+            rollback.callback(os.replace, backup, target)
+        rollback.pop_all()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -77,9 +103,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         changes = plan(ROOT)
-        for path, data in changes.items():
-            if args.in_place:
-                (ROOT / path).write_bytes(data)
+        if args.in_place:
+            apply_changes(ROOT, changes)
+        for path in changes:
             print("Updated" if args.in_place else "Would update", path)
         print(f"FoxxDesk checks passed. {len(changes)} file(s) {'updated' if args.in_place else 'planned'}.")
     except (OSError, KeyError, ValueError, ImportError, subprocess.CalledProcessError) as error:

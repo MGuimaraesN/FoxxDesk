@@ -80,15 +80,23 @@ class ReleasePublication(unittest.TestCase):
         self.github.add(f"foxxdesk-{VERSION}-aarch64.deb", b"earlier build")
         code, status = self.publish({f"foxxdesk-{VERSION}-x86_64.deb": b"deb",
                                      f"foxxdesk-{VERSION}-aarch64.deb": b"rebuilt",
-                                     f"foxxdesk-{VERSION}-x86_64.exe": b"unsigned exe"})
+                                     f"foxxdesk-{VERSION}-x86_64.exe": b"unsigned exe",
+                                     f"foxxdesk-{VERSION}-aarch64.dmg": b"unapproved dmg"})
 
         self.assertEqual(code, 0)
         self.assertEqual(self.github.assets[f"foxxdesk-{VERSION}-x86_64.deb"]["digest"], f"sha256:{digest(b'deb')}")
         self.assertEqual(self.github.assets[f"foxxdesk-{VERSION}-aarch64.deb"]["digest"],
                          f"sha256:{digest(b'earlier build')}")
         self.assertNotIn(f"foxxdesk-{VERSION}-x86_64.exe", self.github.assets)
+        self.assertNotIn(f"foxxdesk-{VERSION}-aarch64.dmg", self.github.assets)
         self.assertEqual(status[f"foxxdesk-{VERSION}-x86_64.exe"]["reason"], release.WINDOWS_UNCONFIGURED)
         self.assertIn("earlier upload", status[f"foxxdesk-{VERSION}-aarch64.deb"]["note"])
+
+    def test_finalize_rejects_another_commits_evidence(self):
+        (self.root / "old.json").write_text(json.dumps({"package": {"commit": "b" * 40}}))
+        with self.assertRaisesRegex(release.ReleaseError, "different commit"):
+            release.finalize(argparse.Namespace(tag=TAG, status_dir=self.root, files=[]))
+        self.assertEqual(self.github.assets, {})
 
     def test_release_lists_checksums_and_pending_packages_as_prerelease(self):
         self.publish({f"foxxdesk-{VERSION}-x86_64.deb": b"deb", f"foxxdesk-{VERSION}-x86_64.exe": b"unsigned exe"})

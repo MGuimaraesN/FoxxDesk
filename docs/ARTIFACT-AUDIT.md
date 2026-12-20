@@ -1,6 +1,6 @@
 # Auditoria pós-build dos pacotes
 
-O workflow de publicação em rascunho baixa os pacotes da execução, inspeciona o conteúdo em runners Linux e macOS e confere o SHA-256 de cada arquivo antes de anexá-lo. Se um pacote obrigatório estiver ausente, não puder ser inspecionado ou reprovar a verificação, o rascunho fica sem os anexos finais. O fluxo não publica definitivamente a release.
+O build completo audita os 26 pacotes da mesma execução. Com a publicação habilitada, cada grupo verifica os arquivos e as assinaturas de forma independente. A pré-release lista os pacotes aprovados e as pendências. Os testes de instalação e abertura só aceitam uma execução do mesmo commit.
 
 ```sh
 python3 scripts/foxxdesk_artifact_audit.py diretorio-dos-artefatos --output evidencia
@@ -17,7 +17,7 @@ Use `--platform macOS` no macOS para verificar DMGs com `hdiutil`, `lipo` e `cod
 | DEB, RPM e Arch | Metadados, versão, arquitetura declarada e ELF contido no pacote. |
 | AppImage | Cabeçalho AppImage, SquashFS, entrada desktop e arquitetura ELF contida. |
 | Flatpak | Ref AppStream/Flatpak embutida, arquitetura e binário importado em um OSTree descartável. |
-| DMG | Bundle ID, nome, versão, arquitetura Mach-O e verificação de assinatura no macOS. |
+| DMG | Bundle ID, nome, versão, arquitetura do aplicativo e do serviço, assinatura do bundle e avaliação do DMG pelo Gatekeeper. |
 
 Os relatórios JSON e Markdown distinguem checks estáticos de instalação, inicialização e testes funcionais. A matriz final requer evidências extras por arquitetura. O relatório identifica arquivos por nome e hash. Uma aprovação estática não substitui a confirmação visual em execução.
 

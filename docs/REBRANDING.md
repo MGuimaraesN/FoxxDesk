@@ -14,36 +14,33 @@ git diff --stat
 python scripts/apply_foxxdesk_rebrand.py --in-place
 ```
 
-A prévia lista os caminhos sem alterar o checkout. A segunda aplicação deve indicar zero arquivos. O script aceita apenas campos de identidade conhecidos, confere os identificadores, o bloqueio de atualização upstream e as traduções institucionais, e calcula os ícones versionados a partir de `res/icon.png`. Um conflito ou uma configuração inesperada interrompe a validação antes das gravações. O script não atualiza versões, resolve conflitos, cria diretórios ou executa operações de escrita no Git.
+A prévia lista os caminhos sem alterar o checkout. A segunda aplicação deve indicar zero arquivos. O script aceita apenas campos de identidade conhecidos, confere os identificadores, o bloqueio de atualização upstream e as traduções institucionais, e calcula os ícones versionados a partir de `res/icon.png`. Um conflito ou uma configuração inesperada interrompe a validação antes das gravações. O script não atualiza versões, resolve conflitos ou grava no Git. Ele prepara os arquivos e cópias dos originais em um diretório temporário do checkout, preserva as permissões e substitui cada destino atomicamente. Se uma substituição falhar, tenta restaurar as anteriores. Uma queda de energia pode interromper o lote entre arquivos. Confira o diff e execute a prévia de novo antes de continuar.
 
 O [perfil](../foxxdesk.toml) registra os identificadores e duas somas de verificação. Uma protege a origem das imagens. A outra cobre o bloco de padrões de conexão e as quatro portas do submódulo, com finais de linha normalizados. O ID e o relay atuais usam portas implícitas. A chave pública vem do mesmo bloco e a API segue a derivação existente do cliente. O script não imprime os valores. Se uma soma divergir, revise a origem e o significado da alteração antes de atualizar o perfil. Uma mudança apenas na formatação desse bloco também exige revisão.
 
 ## Integrar uma versão oficial
 
-1. Comece em uma árvore limpa. Obtenha as tags do projeto oficial em referências separadas. No exemplo, defina `NEXT` com a versão desejada.
+1. Em uma árvore limpa, defina `NEXT` e busque as duas tags no remoto oficial `upstream`. Use a versão do perfil como base.
 
 ```sh
-PREV=1.5.5
-git fetch https://github.com/rustdesk/rustdesk.git \
+PREV=$(python3 -c 'import tomllib; print(tomllib.load(open("foxxdesk.toml", "rb"))["identity"]["version"])')
+git fetch upstream \
   "refs/tags/$PREV:refs/upstream/rustdesk/$PREV" \
   "refs/tags/$NEXT:refs/upstream/rustdesk/$NEXT"
 old="refs/upstream/rustdesk/$PREV"
 new="refs/upstream/rustdesk/$NEXT"
 git diff --name-status "$old" "$new"
-git diff --stat "$old" HEAD
-git ls-tree "$old" libs/hbb_common
-git ls-tree "$new" libs/hbb_common
+git diff --submodule=short "$old" "$new" -- libs/hbb_common
 ```
 
-2. A árvore histórica importada por ZIP não contém o histórico da tag oficial. Para a transição inicial, confirme que a árvore de origem é a 1.5.5 (`c8fcee54fa301850cbe22190e0c2dc38ba4f67bf`) e revise o delta acima. **Somente se a tag antiga já estiver integralmente incorporada e faltar a ancestralidade**, registre essa base uma vez na branch de integração. Para uma base já ligada, pule este passo. Nunca aplique a estratégia `ours` à versão nova.
+2. Confira a ancestralidade e integre a nova versão. Se a primeira linha falhar, veja a transição única abaixo.
 
 ```sh
-git merge-base --is-ancestor "$old" HEAD
-# Apenas na primeira integração verificada, se o teste retornar 1
-git merge --allow-unrelated-histories -s ours "$old" -m "Record integrated RustDesk $PREV history"
+git merge-base --is-ancestor "$old" HEAD &&
+  git merge --no-ff --no-commit "$new"
 ```
 
-3. Execute `git merge --no-ff --no-commit "$new"`. Inspecione `git status` e `git diff --cc`. Em conflitos entre nome e versão, conserve o nome FoxxDesk e adote a nova versão oficial. Revise as mudanças de comportamento no próprio trecho. Não copie um arquivo antigo sobre o novo. Confira principalmente Cargo, Flutter, o fallback de versão do Gradle, RPM, Arch, AppImage e o workflow. Ajuste `version` e `android_build` do perfil aos manifestos já integrados. Confirme que os arquivos novos e removidos pelo upstream chegaram ao merge.
+3. Inspecione `git status` e `git diff --cc`. Em conflitos entre nome e versão, conserve o nome FoxxDesk e adote a nova versão oficial. Revise as mudanças de comportamento no próprio trecho. Não copie um arquivo antigo sobre o novo. Confira principalmente Cargo, Flutter, o fallback de versão do Gradle, RPM, Arch, AppImage e o workflow. Ajuste `version` e `android_build` do perfil aos manifestos já integrados. Confirme que os arquivos novos e removidos pelo upstream chegaram ao merge.
 
 4. Atualize o submódulo separadamente. Compare o gitlink antigo da tag, o gitlink novo e a revisão do fork. Quando a base oficial não mudou e o fork já a contém, mantenha o gitlink do fork. Se a revisão mudou, faça o merge no repositório do submódulo, em uma branch de manutenção criada a partir da revisão anterior do fork. Não execute `git submodule update --remote` para determinar a revisão de distribuição.
 
@@ -63,6 +60,16 @@ Revise os defaults, precedência das opções, chave pública, portas, links e p
 5. Marque os outros conflitos resolvidos com `git add` por caminho. Rode a prévia e aplique o rebrand. Se um campo mudou de formato, ajuste a regra correspondente e teste a transformação. O workflow de plataforma é [flutter-build.yml](../.github/workflows/flutter-build.yml). O disparo, a auditoria e a publicação são específicos do fork e ficam em [foxxdesk-build.yml](../.github/workflows/foxxdesk-build.yml) e [foxxdesk-publish.yml](../.github/workflows/foxxdesk-publish.yml).
 
 6. Execute os [testes e builds](BUILDING.md), inclusive `cargo test --locked -p hbb_common`, o workspace, a localização, Flutter com a ponte gerada pelo CI da revisão, os testes Python e o actionlint. Compare `git diff --cached --stat "$new"` e `git diff --cached --submodule=log HEAD`. Preserve os dois pais do merge. Faça o build completo sem publicação, verifique a identidade dos binários, instalação, inicialização, conexão autorizada e assinaturas. Só então siga o [processo de distribuição](MAINTAINING.md#release-process).
+
+### Transição única da base ZIP para o histórico oficial
+
+A branch `vendor/rustdesk` foi importada sem o gitlink. Apenas na primeira integração, se faltar a ancestralidade da 1.5.5, confirme que o único delta entre o commit importado e a tag é `libs/hbb_common`. Revise o delta do fork e registre a **base antiga**. Volte ao passo 2. Nunca use `ours` para incorporar uma versão nova.
+
+```sh
+git diff --stat c8fcee54fa301850cbe22190e0c2dc38ba4f67bf b2160e624
+git diff --stat "$old" HEAD
+git merge --allow-unrelated-histories -s ours c8fcee54fa301850cbe22190e0c2dc38ba4f67bf -m "Record integrated RustDesk 1.5.5 history"
+```
 
 ## Referências preservadas
 

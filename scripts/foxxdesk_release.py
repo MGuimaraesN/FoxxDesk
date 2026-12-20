@@ -187,6 +187,8 @@ def authenticode_records(path: Path | None) -> dict | None:
     if path is None or not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if data.get("commit") != os.environ["GITHUB_SHA"]:
+        raise ReleaseError("Authenticode results belong to a different commit")
     return data["files"] if data.get("configured") else None
 
 
@@ -209,6 +211,8 @@ def check_signature(name: str, path: Path, record: dict, authenticode: dict | No
             return f"Authenticode verification failed: {verified.get('reason') or 'no result for this file'}"
     if record["formato"] == "APK" and record["assinatura"] != PASS:
         return ANDROID_DEBUG
+    if record["formato"] == "DMG" and record["assinatura"] != PASS:
+        return "macOS distribution assessment failed; check Developer ID signing and notarization"
     return ""
 
 
@@ -343,9 +347,14 @@ def refresh(tag: str, statuses: dict, final: bool) -> list[str]:
 
 
 def finalize(args: argparse.Namespace) -> None:
+    if tag_commit(args.tag) != os.environ["GITHUB_SHA"]:
+        raise ReleaseError("Release tag no longer identifies this build")
     statuses = {}
     for path in sorted(args.status_dir.rglob("*.json")) if args.status_dir.is_dir() else []:
-        statuses.update(json.loads(path.read_text()))
+        records = json.loads(path.read_text())
+        if any(entry.get("commit") != os.environ["GITHUB_SHA"] for entry in records.values()):
+            raise ReleaseError(f"{path.name}: publication records belong to a different commit")
+        statuses.update(records)
     release = find_release(args.tag)
     if release is None:
         raise ReleaseError(f"No release for {args.tag}")

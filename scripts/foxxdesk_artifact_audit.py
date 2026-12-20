@@ -154,7 +154,9 @@ def apk(path: Path, identity: dict, report: dict) -> tuple[str, str]:
     report["version_code"] = expected_code
     signer = tool(str(aapt.with_name("apksigner")), "verify", "--print-certs", str(path)).decode()
     report["assinatura"] = PENDING if re.search(r"CN=Android Debug", signer, re.I) else PASS
-    report["certificados_sha256"] = re.findall(r"certificate SHA-256 digest: (\S+)", signer)
+    report["certificados_sha256"] = re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F]{64})\b", signer)
+    if not report["certificados_sha256"]:
+        raise InspectionError("Missing Android signing certificate fingerprint")
     return arch, fields.get("versionName", "")
 
 
@@ -229,8 +231,14 @@ def dmg(path: Path, identity: dict, report: dict) -> tuple[str, str]:
             check_fields(bundle, {"CFBundleIdentifier": identity["apple_id"], "CFBundleName": identity["name"]})
             binary = app / "Contents/MacOS" / bundle["CFBundleExecutable"]
             arch = tool("lipo", "-archs", str(binary)).decode().strip().replace("arm64", "aarch64")
+            service = app / "Contents/MacOS/service"
+            if arch not in tool("lipo", "-archs", str(service)).decode().replace("arm64", "aarch64").split():
+                raise InspectionError("macOS service and application architectures disagree")
             scan(binary.read_bytes(), report)
-            result = subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], capture_output=True, timeout=120)
+            tool("codesign", "--verify", "--deep", "--strict", str(app))
+            # An ad-hoc seal also passes codesign. Check distribution separately.
+            result = subprocess.run(["spctl", "--assess", "--type", "open", "--context",
+                                     "context:primary-signature", str(path)], capture_output=True, timeout=120)
             report["assinatura"] = PASS if result.returncode == 0 else PENDING
             return arch, bundle.get("CFBundleShortVersionString", "")
         finally:
