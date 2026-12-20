@@ -11,6 +11,12 @@ flatpak_id = "com.foxxdesk.client"
 version = "1.5.5"
 android_build = 73
 
+[connection]
+id_server = "foxxdesk.mguimaraesn.dev"
+relay_server = "foxxdesk.mguimaraesn.dev"
+api_server = ""
+public_key = "6WbpsDtYMwUca74qNvNaBfV4pUIGzyXnX1Q8V8fZ8YA="
+
 [checks]
 connection_sha256 = "733dbf4cc607a00050138d6c5fcc3c74661860e9640d0fa02df1fcd18dd2cac1"
 icon_sha256 = "f22c5982bba34f6fe3ead2a7e5c0bd7f5eece8e0c6e7d590ce813c902948dcf9"

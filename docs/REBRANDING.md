@@ -16,7 +16,40 @@ python scripts/apply_foxxdesk_rebrand.py --in-place
 
 A prévia lista os caminhos sem alterar o checkout. A segunda aplicação deve indicar zero arquivos. O script aceita apenas campos de identidade conhecidos, confere os identificadores, o bloqueio de atualização upstream e as traduções institucionais, e calcula os ícones versionados a partir de `res/icon.png`. Um conflito ou uma configuração inesperada interrompe a validação antes das gravações. O script não atualiza versões, resolve conflitos ou grava no Git. Ele prepara os arquivos e cópias dos originais em um diretório temporário do checkout, preserva as permissões e substitui cada destino atomicamente. Se uma substituição falhar, tenta restaurar as anteriores. Uma queda de energia pode interromper o lote entre arquivos. Confira o diff e execute a prévia de novo antes de continuar.
 
-O [perfil](../foxxdesk.toml) registra os identificadores e duas somas de verificação. Uma protege a origem das imagens. A outra cobre o bloco de padrões de conexão e as quatro portas do submódulo, com finais de linha normalizados. O ID e o relay atuais usam portas implícitas. A chave pública vem do mesmo bloco e a API segue a derivação existente do cliente. O script não imprime os valores. Se uma soma divergir, revise a origem e o significado da alteração antes de atualizar o perfil. Uma mudança apenas na formatação desse bloco também exige revisão.
+## Configurar e publicar a conexão do cliente
+
+Edite a seção `[connection]` do [perfil](../foxxdesk.toml). Use somente dados públicos. O perfil vai para o Git e os valores de conexão ficam visíveis no aplicativo compilado. Nunca inclua chaves privadas, senhas ou tokens de API.
+
+| Campo | Valor |
+| --- | --- |
+| `id_server` | Host do servidor de ID, com porta opcional. |
+| `relay_server` | Host do relay, com porta opcional. |
+| `api_server` | Origem HTTP ou HTTPS, com porta opcional. Deixe `""` para manter a derivação pelo servidor de ID. |
+| `public_key` | Chave pública do servidor, de 32 bytes em Base64. |
+
+Comece com `libs/hbb_common` limpo na revisão registrada no índice do projeto. Execute a prévia e a aplicação acima. O script confere `connection_sha256` sobre `DEFAULT_SETTINGS` e as quatro portas, com finais de linha normalizados. Ele altera apenas as entradas correspondentes em `src/config.rs` e atualiza a soma no TOML no mesmo lote. As portas padrão e a soma do ícone permanecem intactas. Se a verificação inicial falhar, revise o diff antes de continuar.
+
+Se a conexão mudou, publique primeiro a revisão do fork. Confira o remoto `origin` do submódulo e adapte o nome da branch caso use outra branch de manutenção. O envio abaixo também funciona com o submódulo em `detached HEAD`.
+
+```sh
+git -C libs/hbb_common remote get-url origin
+git -C libs/hbb_common diff -- src/config.rs
+git -C libs/hbb_common add -- src/config.rs
+git -C libs/hbb_common commit -m "Update public FoxxDesk connection defaults"
+git -C libs/hbb_common push origin HEAD:refs/heads/foxxdesk-1.5.5
+git -C libs/hbb_common rev-parse HEAD
+git -C libs/hbb_common ls-remote origin refs/heads/foxxdesk-1.5.5
+```
+
+Confirme que os dois hashes coincidem. Registre a referência do submódulo no projeto principal junto com o perfil antes de iniciar a compilação.
+
+```sh
+git add -- libs/hbb_common foxxdesk.toml
+git diff --cached --submodule=log -- libs/hbb_common foxxdesk.toml
+python scripts/apply_foxxdesk_rebrand.py --dry-run
+git commit -m "Pin FoxxDesk connection defaults and submodule revision"
+git push
+```
 
 ## Integrar uma versão oficial
 

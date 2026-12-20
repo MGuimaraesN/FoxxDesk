@@ -1,3 +1,4 @@
+import base64
 import os
 import shutil
 import unittest
@@ -5,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from apply_foxxdesk_rebrand import apply_changes, check_submodule, connection_digest
+from apply_foxxdesk_rebrand import apply_changes, check_submodule, connection_config, connection_digest
 from foxxdesk_identity import ROOT, SUBMODULE, identity_changes, identity_rules, read_profile
 
 
@@ -57,8 +58,28 @@ class Rebrand(unittest.TestCase):
         expected = self.profile["checks"]["connection_sha256"]
         check_submodule(ROOT, expected)
         config = (ROOT / SUBMODULE / "src/config.rs").read_text(encoding="utf-8")
+        self.assertEqual(connection_config(config, self.profile["connection"]), config)
         for field in ('"custom-rendezvous-server"', '"relay-server"', '"key"', "const RELAY_PORT:"):
             self.assertNotEqual(connection_digest(config.replace(field, "")), expected)
+
+    def test_connection_changes_only_the_requested_defaults_and_round_trips(self):
+        config = (ROOT / SUBMODULE / "src/config.rs").read_text().replace("\n", "\r\n")
+        current = self.profile["connection"]
+        custom = dict(id_server="id.example.org:21116", relay_server="relay.example.org",
+                      api_server="https://api.example.org:8443", public_key=base64.b64encode(bytes(range(32))).decode())
+        updated = connection_config(config, custom)
+        for option, field in [("custom-rendezvous-server", "id_server"), ("relay-server", "relay_server"),
+                              ("api-server", "api_server"), ("key", "public_key")]:
+            self.assertIn(f'("{option}".to_owned(), "{custom[field]}".to_owned()),\r\n', updated)
+        self.assertEqual(connection_config(updated, custom), updated)
+        self.assertEqual(connection_config(updated, current), config)
+
+    def test_rejects_credentials_and_invalid_connection_fields(self):
+        config = (ROOT / SUBMODULE / "src/config.rs").read_text()
+        for change in ({"api_server": "https://user:pass@example.org"}, {"api_server": "https://example.org?token=test"},
+                       {"id_server": 'host"\\n'}, {"public_key": "-----BEGIN PRIVATE KEY-----"}, {"api_token": "test"}):
+            with self.subTest(field=next(iter(change))), self.assertRaises(ValueError):
+                connection_config(config, self.profile["connection"] | change)
 
 
 if __name__ == "__main__":
