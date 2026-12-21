@@ -1066,7 +1066,6 @@ pub fn is_modifier(evt: &KeyEvent) -> bool {
     }
 }
 
-// FoxxDesk has no signed update channel of its own yet.
 pub(crate) const UPSTREAM_SOFTWARE_UPDATES: bool = false;
 
 pub fn check_software_update() {

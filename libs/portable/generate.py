@@ -95,8 +95,8 @@ def build_portable(output_folder: str, target: str):
     finally:
         os.chdir(current_dir)
 
-# Linux: python3 generate.py -f ../foxxdesk-portable-packer/test -o . -e ./test/main.py
-# Windows: python3 .\generate.py -f ..\foxxdesk\flutter\build\windows\runner\Debug\ -o . -e ..\foxxdesk\flutter\build\windows\runner\Debug\foxxdesk.exe
+# Linux: python3 generate.py -f ../rustdesk-portable-packer/test -o . -e ./test/main.py
+# Windows: python3 .\generate.py -f ..\rustdesk\flutter\build\windows\runner\Debug\ -o . -e ..\rustdesk\flutter\build\windows\runner\Debug\rustdesk.exe
 
 
 if __name__ == '__main__':
@@ -128,7 +128,7 @@ if __name__ == '__main__':
     if not options.executable.startswith(folder):
         options.executable = folder + '/' + options.executable
     # Note: the simple check `options.executable.startswith(folder)` is incorrect.
-    # `python generate.py -f foxxdesk -e foxxdesk.exe` or `python generate.py -f foxxdesk`
+    # `python generate.py -f rustdesk -e rustdesk.exe` or `python generate.py -f rustdesk`
     # will result the print "Executable path: ..exe".
     # So we need to check if the executable is in the folder, and if so, concat again.
     if os.path.exists(os.path.join(folder, options.executable)):

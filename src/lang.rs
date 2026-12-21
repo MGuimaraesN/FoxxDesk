@@ -339,16 +339,6 @@ fn extract_placeholder(input: &str) -> (String, Option<String>) {
 
 mod test {
     #[test]
-    fn server_help_keeps_the_upstream_product_names() {
-        use super::translate_locale;
-
-        let pro = translate_locale("upgrade_rustdesk_server_pro_to_{1.2.3}_tip".into(), "en-US");
-        let oss = translate_locale("server-oss-not-support-tip".into(), "en-US");
-        assert!(pro.contains("RustDesk Server Pro") && pro.contains("1.2.3"));
-        assert!(oss.contains("RustDesk"));
-    }
-
-    #[test]
     fn test_extract_placeholders() {
         use super::extract_placeholder as f;
 

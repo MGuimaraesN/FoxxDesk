@@ -3,6 +3,7 @@ name = "foxxdesk-portable-packer"
 version = "1.5.5"
 edition = "2021"
 description = "FoxxDesk Remote Desktop"
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 build = "build.rs"
@@ -26,11 +27,11 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
+InternalName = "foxxdesk"
 CompanyName = "MGN Systems"
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. Copyright © 2026 MGN Systems. All rights reserved."
+LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
 ProductName = "FoxxDesk"
 OriginalFilename = "foxxdesk.exe"
-InternalName = "foxxdesk"
 FileDescription = "FoxxDesk Remote Desktop"
 #ProductVersion = ""
 

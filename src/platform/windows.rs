@@ -4064,7 +4064,7 @@ pub fn handle_service_control() -> Option<std::process::ExitCode> {
         std::process::ExitCode::SUCCESS
     } else {
         eprintln!(
-            "FoxxDesk service control failed: {}",
+            "RustDesk service control failed: {}",
             std::io::Error::from_raw_os_error(error as i32)
         );
         std::process::ExitCode::FAILURE
@@ -4446,7 +4446,7 @@ pub fn try_kill_rustdesk_main_window_process() -> ResultType<()> {
         log::info!("kill process success: {:?}, pid = {:?}", p.cmd(), p.pid());
         return Ok(());
     }
-    bail!("failed to find foxxdesk main window process");
+    bail!("failed to find rustdesk main window process");
 }
 
 fn nt_terminate_process(process_id: DWORD) -> ResultType<()> {
@@ -4629,7 +4629,7 @@ pub mod reg_display_settings {
         fn registry_recovery_rejects_external_targets_before_access() {
             for force in [false, true] {
                 let recovery = RegRecovery {
-                    path: format!("SOFTWARE\\FoxxDesk\\{}", uuid::Uuid::new_v4()),
+                    path: format!("SOFTWARE\\RustDesk\\{}", uuid::Uuid::new_v4()),
                     key: "Recent".to_owned(),
                     old: (vec![0x22; 4], RegType::REG_DWORD as isize),
                     new: (vec![0x11; 4], RegType::REG_DWORD as isize),

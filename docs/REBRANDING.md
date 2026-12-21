@@ -1,20 +1,59 @@
 # Rebrand e atualização do FoxxDesk
 
-O cliente preserva a árvore do RustDesk e mantém as diferenças do FoxxDesk no Git. O merge traz arquivos novos, alterações e exclusões. O script local atua sobre o resultado desse merge. Uma extração isolada do RustDesk não contém o site, o perfil, as traduções personalizadas nem o fork de conexão.
+O script aceita fontes originais compatíveis do RustDesk e árvores com personalização parcial ou completa. Ele calcula as edições em memória e valida o conjunto resultante antes da primeira gravação. A revisão do cliente pode mudar sem alterar o script.
+
+## Preparar uma base original
+
+Use um checkout Git com Python 3.11 ou superior, Pillow e o kit do fork. O kit inclui `scripts/` com [as regras de limpeza](../scripts/foxxdesk_cleanup.py) e os dois arquivos de edições, [foxxdesk.toml](../foxxdesk.toml), o ícone `res/icon.png` do perfil, `.github/scripts/sign-windows.ps1` e os workflows [de compilação](../.github/workflows/foxxdesk-build.yml) e [de publicação](../.github/workflows/foxxdesk-publish.yml). Inicialize o fork de `libs/hbb_common` na revisão registrada no índice. O script confere o gitlink, os dados de conexão e as portas.
+
+O kit pode acompanhar os arquivos originais do RustDesk, uma árvore parcialmente personalizada ou um checkout do FoxxDesk. Mantenha os arquivos que serão editados sob controle de versão. O script pode recuperar o ícone FoxxDesk do índice se a versão original conhecida do RustDesk 1.5.5 reaparecer no diretório de trabalho. O hash da imagem recuperada precisa coincidir com o perfil.
 
 ## Verificar ou aplicar a identidade
 
-Na raiz do checkout com o submódulo inicializado, use Python 3.11 ou mais recente com Pillow. O arquivo de requisitos fixa o wheel do Python 3.12 para Linux x86-64 usado no CI. Em outras plataformas, use a mesma versão do Pillow e confira o diff das imagens.
+O arquivo de requisitos fixa o wheel do Python 3.12 para Linux x86-64 usado no CI. Em outras plataformas, use a mesma versão do Pillow e confira o diff das imagens.
 
 ```sh
-python -m pip install --only-binary=:all: --require-hashes -r scripts/rebrand_requirements.txt
-python scripts/apply_foxxdesk_rebrand.py --dry-run
-python scripts/apply_foxxdesk_rebrand.py --in-place
-git diff --stat
-python scripts/apply_foxxdesk_rebrand.py --in-place
+python3 -m pip install --only-binary=:all: --require-hashes -r scripts/rebrand_requirements.txt
+python3 scripts/apply_foxxdesk_rebrand.py --dry-run
+python3 scripts/apply_foxxdesk_rebrand.py --in-place
+git status --short --untracked-files=all
+python3 scripts/apply_foxxdesk_rebrand.py --dry-run
 ```
 
-A prévia lista os caminhos sem alterar o checkout. A segunda aplicação deve indicar zero arquivos. O script aceita apenas campos de identidade conhecidos, confere os identificadores, o bloqueio de atualização upstream e as traduções institucionais, e calcula os ícones versionados a partir de `res/icon.png`. Um conflito ou uma configuração inesperada interrompe a validação antes das gravações. O script não atualiza versões, resolve conflitos ou grava no Git. Ele prepara os arquivos e cópias dos originais em um diretório temporário do checkout, preserva as permissões e substitui cada destino atomicamente. Se uma substituição falhar, tenta restaurar as anteriores. Uma queda de energia pode interromper o lote entre arquivos. Confira o diff e execute a prévia de novo antes de continuar.
+A prévia mostra as edições, os novos nomes, as remoções e os caminhos preservados. O script calcula o resultado em memória e verifica o conjunto antes de gravar. A segunda aplicação deve indicar zero operações. Ele não altera o índice Git. Revise os pares de caminhos no `git status` e inclua os destinos novos no índice ao preparar o commit. O verificador Android com `--require-tracked` exige essa etapa.
+
+O perfil define os valores de reserva do Gradle. Os demais manifestos de versão precisam estar de acordo com o perfil. A transformação preserva os créditos originais, o nome da biblioteca Rust, as chaves de tradução e os identificadores técnicos. Ela aplica a marca em `powered_by_me` e acrescenta a chave de aviso de instalação onde estiver ausente. A página de download usa as releases do fork. O bloqueio das atualizações oficiais cobre a consulta em segundo plano e os pontos de entrada do atualizador.
+
+## Limpeza automática
+
+As regras operam somente nos caminhos declarados. O prefixo RustDesk por si só não autoriza nenhuma remoção.
+
+| Origem | Destino |
+| --- | --- |
+| `res/rustdesk.desktop`, `res/rustdesk-link.desktop`, `res/rustdesk.service` | Os mesmos nomes com prefixo `foxxdesk` |
+| `flatpak/rustdesk.json`, `flatpak/com.rustdesk.RustDesk.metainfo.xml` | `flatpak/foxxdesk.json`, `flatpak/com.foxxdesk.client.metainfo.xml` |
+| 17 classes de `flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/` | `flutter/android/app/src/main/kotlin/com/foxxdesk/` |
+| `res/msi/Package/Components/RustDesk.wxs` | `res/msi/Package/Components/FoxxDesk.wxs` |
+| `.github/ISSUE_TEMPLATE/bug_report.yaml` | `.github/ISSUE_TEMPLATE/bug_report.yml` |
+
+A origem isolada recebe a transformação e muda de nome. Quando só há o destino, ele passa pelas verificações da identidade. Quando os dois existem, o script compara os conteúdos após a transformação. Cópias equivalentes mantêm o destino. O modelo de issue e os metadados da loja Flatpak têm pares conhecidos com redação própria, identificados pelos dois hashes. Para divergências adicionais, o script usa a tag local oficial da versão do perfil como base comum e combina edições em linhas distintas. Uma alteração sobreposta, a ausência de base comum ou uma referência ativa sem migração interrompe o processo. O script mostra o caminho para revisão e permite repetir a prévia depois da resolução.
+
+Outras regras cobrem os seguintes resíduos.
+
+- Bytecode CPython reconhecido e sem rastreamento em `scripts/__pycache__` e `res/update/__pycache__`, limitado aos módulos do projeto e às ferramentas antigas enumeradas.
+- Oito capturas Android em `fastlane/metadata/android/en-US/images/` quando as imagens arquivadas e versionadas em `docs/upstream/rustdesk-android/` têm exatamente os mesmos bytes.
+- Exportações opcionais `res/FoxxDesk.png`, `res/FoxxDesk.svg` e `res/foxxdesk-banner.svg` quando não estão versionadas e coincidem byte a byte com o gerador. O banner original versionado fica disponível para futuras integrações. O gerador independente pode exportar novamente as imagens opcionais.
+- Diretórios vazios de bytecode, capturas migradas, pacotes Kotlin antigos e os antigos diretórios de raiz `overlay/` e `patches/`. A remoção usa apenas `rmdir`. Arquivos desconhecidos impedem a remoção da pasta.
+
+O arquivo de notarização macOS chamado `rustdesk.json`, o pacote `ffi.FFI`, o mapeador com package `hbb`, os nomes de drivers e a ABI `librustdesk` continuam com seus identificadores técnicos. Um novo arquivo Kotlin fora da lista de classes exige revisão antes de migrar. Não inclua cópias de segurança no commit.
+
+### Recuperação e manutenção das regras
+
+A aplicação verifica as cópias em `.rebrand_backup/<lote>/` antes de remover ou renomear arquivos. O caminho do lote aparece na saída. Um destino sem rastreamento que recebe edições mescladas também é copiado. Cada destino é substituído atomicamente com as permissões originais. Em caso de erro, as operações concluídas são desfeitas na ordem inversa. As cópias persistentes permanecem disponíveis. Uma interrupção de energia ou encerramento forçado pode deixar o lote incompleto. Confira o estado do Git, compare os caminhos com o lote e rode a prévia antes de retomar. A limpeza automática não apaga backups antigos.
+
+Para adicionar uma regra, verifique os consumidores no código, instalação, documentação, scripts, patches e CI. Registre apenas um par explícito em `RENAMES` ou uma condição objetiva em `residuals`. Adicione a transformação de conteúdo e valide o destino. Exercite os casos de origem isolada, destino isolado, duplicação, conflito e falha em uma cópia temporária. Execute `python3 -B -m unittest discover -s scripts -p 'test_*.py'` e confira a segunda aplicação sem operações.
+
+Os arquivos [foxxdesk_workflow.patch](../scripts/foxxdesk_workflow.patch) e [foxxdesk_packages.patch](../scripts/foxxdesk_packages.patch) contêm trechos para o leitor do script. Cada `@@ ... @@` delimita uma edição por seção do workflow ou por caminho. As linhas com `-` e `+` indicam a origem e o destino. O contexto precisa identificar uma única ocorrência. Em uma atualização, preserve os passos novos do upstream e ajuste apenas os trechos incompatíveis. Confira a assinatura opcional, o fallback persistente do Android, os grupos de auditoria dos 26 pacotes e a publicação independente por plataforma. Para homologar, use `build_mode=full`, `publish_release=false` e `signpath_msi=false`.
 
 ## Configurar e publicar a conexão do cliente
 

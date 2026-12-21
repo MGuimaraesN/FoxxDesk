@@ -33,10 +33,6 @@ elif osx:
 else:
     flutter_build_dir = 'build/linux/x64/release/bundle/'
 flutter_build_dir_2 = f'flutter/{flutter_build_dir}'
-APP_DISPLAY_NAME = os.environ.get("APP_DISPLAY_NAME", "FoxxDesk")
-APP_SLUG = os.environ.get("APP_SLUG", "foxxdesk")
-APP_EXE = APP_SLUG + (".exe" if windows else "")
-UPSTREAM_SLUG = "foxxdesk"
 skip_cargo = False
 
 
@@ -212,7 +208,7 @@ def generate_build_script_for_docker():
             vcpkg/bootstrap-vcpkg.sh
             popd
             $VCPKG_ROOT/vcpkg install --x-install-root="$VCPKG_ROOT/installed"
-            # build foxxdesk
+            # build rustdesk
             ./build.py --flutter --hwcodec
         ''')
     system2("chmod +x /tmp/build.sh")
@@ -376,9 +372,9 @@ def ffi_bindgen_function_refactor():
 
 
 # libdrmtap is fetched at build time from the rustdesk-org fork at a pinned
-# commit — the same way foxxdesk sources its other native build deps (vcpkg,
+# commit — the same way rustdesk sources its other native build deps (vcpkg,
 # flutter_rust_bridge, ...), rather than carrying a git submodule. It is the ONLY
-# pin for the drm backend: foxxdesk dlopens this .so at runtime and does not depend on
+# pin for the drm backend: rustdesk dlopens this .so at runtime and does not depend on
 # the libdrmtap-sys crate (whose build.rs would statically link the C tree, a helper and
 # libdrm/seccomp/cap). DRMTAP_REPO, DRMTAP_SHA and DRMTAP_PREBUILT_DIR override it for local testing
 # or another fork, and each requires DRMTAP_ALLOW_UNPINNED=1 alongside it (see below).
@@ -524,20 +520,20 @@ def build_libdrmtap_so():
     # the build rather than shipping it, so this is a developer-build correctness fix and not a
     # security one -- but it turns a confusing failure into no failure at all.
     if not os.path.exists(os.path.join(build_dir, 'build.ninja')):
-        # -Dhelper=disabled: foxxdesk never uses the privileged helper. The capture context is
+        # -Dhelper=disabled: rustdesk never uses the privileged helper. The capture context is
         # opened only in the root service (every drmtap_open lives in src/ipc/drm.rs), which
         # already has CAP_SYS_ADMIN, and the unprivileged side opens a render node instead. Without
         # this the library still carries the fallback: a fork/exec that walks six hardcoded paths,
         # two of them under /usr/local, and execs the first that passes access(X_OK) with no check
         # of its owner or mode -- inside the ROOT process. The option compiles that path out
-        # entirely. Requested by the maintainer on foxxdesk#16242.
+        # entirely. Requested by the maintainer on rustdesk#16242.
         system2(f'meson setup "{build_dir}" "{src}" --buildtype=release -Dhelper=disabled')
     else:
         system2(f'meson configure "{build_dir}" -Dhelper=disabled')
     # Build only the shared library, not the bundled helper binary or the static archive. Since
     # libdrmtap 0.4.11 the project is `both_libraries` (a version-scripted .so + a static .a), so the
     # bare `drmtap` target is ambiguous ("drmtap:shared_library" vs "drmtap:static_library"); ask for
-    # the shared one explicitly (foxxdesk dlopens the .so and never needs the archive).
+    # the shared one explicitly (rustdesk dlopens the .so and never needs the archive).
     system2(f'meson compile -C "{build_dir}" drmtap:shared_library')
     sos = glob.glob(os.path.join(build_dir, 'libdrmtap.so.0.*'))
     # keep the real object (libdrmtap.so.0.4.x), not the .so/.so.0 symlinks or meson's .p dir, and
@@ -564,7 +560,7 @@ def _assert_so_has_no_helper(so_path):
     if found:
         raise Exception(
             f'{so_path} still carries the privileged-helper fallback ({", ".join(found)}). '
-            f'It must be built with -Dhelper=disabled: foxxdesk captures as root and never uses '
+            f'It must be built with -Dhelper=disabled: rustdesk captures as root and never uses '
             f'the helper, so this is a fork/exec path in the privileged process that nothing '
             f'reaches. Delete third_party/libdrmtap/build-pkg and rebuild.')
 
@@ -650,8 +646,8 @@ def assert_so_satisfies_the_runtime_abi_gate(so_path):
 
 def stage_libdrmtap_into_deb(so_path):
     # Put the built libdrmtap object plus its soname symlink into the staged deb. Only the soname
-    # symlink is needed: libdrmtap is resolved by ABSOLUTE path (/usr/lib/foxxdesk/libdrmtap.so.0) at
-    # the in-process dlopen site (drmtap_dl.rs), so the deb does NOT drop /usr/lib/foxxdesk into the
+    # symlink is needed: libdrmtap is resolved by ABSOLUTE path (/usr/lib/rustdesk/libdrmtap.so.0) at
+    # the in-process dlopen site (drmtap_dl.rs), so the deb does NOT drop /usr/lib/rustdesk into the
     # system-wide /etc/ld.so.conf.d search path, which would let this private library shadow a system
     # library for every binary on the host (Debian Policy 10.2 forbids that). No ld.so.conf.d drop-in
     # and no ldconfig trigger are shipped, so the stock postinst is used unchanged.
@@ -858,7 +854,7 @@ def build_flutter_dmg(version, features):
     )
     '''
     system2(
-        "create-dmg --volname \"FoxxDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon FoxxDesk.app 200 190 --hide-extension FoxxDesk.app foxxdesk.dmg ./build/macos/Build/Products/Release/FoxxDesk.app")
+        "create-dmg --volname \"RustDesk Installer\" --window-pos 200 120 --window-size 800 400 --icon-size 100 --app-drop-link 600 185 --icon FoxxDesk.app 200 190 --hide-extension FoxxDesk.app foxxdesk.dmg ./build/macos/Build/Products/Release/FoxxDesk.app")
     os.rename("foxxdesk.dmg", f"../foxxdesk-{version}.dmg")
     '''
     os.chdir("..")
@@ -956,7 +952,7 @@ def main():
             build_flutter_windows(version, features, args.skip_portable_pack)
             return
         system2('cargo build --locked --release --features ' + features)
-        # system2('upx.exe target/release/foxxdesk.exe')
+        # system2('upx.exe target/release/rustdesk.exe')
         system2('mv target/release/foxxdesk.exe target/release/FoxxDesk.exe')
         pa = os.environ.get('P')
         if pa:
@@ -987,7 +983,7 @@ def main():
             system2('HBB=`pwd` makepkg -f')
         system2('mv foxxdesk-%s-0-x86_64.pkg.tar.zst foxxdesk-%s-manjaro-arch.pkg.tar.zst' % (
             version, version))
-        # pacman -U ./foxxdesk.pkg.tar.zst
+        # pacman -U ./rustdesk.pkg.tar.zst
     elif os.path.isfile('/usr/bin/yum'):
         system2('cargo build --locked --release --features ' + features)
         system2('strip target/release/foxxdesk')
@@ -997,7 +993,7 @@ def main():
         system2(
             'mv $HOME/rpmbuild/RPMS/x86_64/foxxdesk-%s-0.x86_64.rpm ./foxxdesk-%s-fedora28-centos8.rpm' % (
                 version, version))
-        # yum localinstall foxxdesk.rpm
+        # yum localinstall rustdesk.rpm
     elif os.path.isfile('/usr/bin/zypper'):
         system2('cargo build --locked --release --features ' + features)
         system2('strip target/release/foxxdesk')
@@ -1007,7 +1003,7 @@ def main():
         system2(
             'mv $HOME/rpmbuild/RPMS/x86_64/foxxdesk-%s-0.x86_64.rpm ./foxxdesk-%s-suse.rpm' % (
                 version, version))
-        # yum localinstall foxxdesk.rpm
+        # yum localinstall rustdesk.rpm
     else:
         if flutter:
             if osx:
@@ -1015,7 +1011,7 @@ def main():
                 pass
             else:
                 # system2(
-                #     'mv target/release/bundle/deb/foxxdesk*.deb ./flutter/foxxdesk.deb')
+                #     'mv target/release/bundle/deb/rustdesk*.deb ./flutter/rustdesk.deb')
                 build_flutter_deb(version, features)
         else:
             system2('cargo --locked bundle --release --features ' + features)
@@ -1031,9 +1027,9 @@ def main():
                     system2('''
     # buggy: rcodesign sign ... path/*, have to sign one by one
     # install rcodesign via cargo install apple-codesign
-    #rcodesign sign --p12-file ~/.p12/foxxdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app/Contents/MacOS/foxxdesk
-    #rcodesign sign --p12-file ~/.p12/foxxdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app/Contents/MacOS/libsciter.dylib
-    #rcodesign sign --p12-file ~/.p12/foxxdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app
+    #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app/Contents/MacOS/rustdesk
+    #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app/Contents/MacOS/libsciter.dylib
+    #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./target/release/bundle/osx/FoxxDesk.app
     # goto "Keychain Access" -> "My Certificates" for below id which starts with "Developer ID Application:"
     codesign -s "Developer ID Application: {0}" --force --options runtime  ./target/release/bundle/osx/FoxxDesk.app/Contents/MacOS/*
     codesign -s "Developer ID Application: {0}" --force --options runtime  ./target/release/bundle/osx/FoxxDesk.app
@@ -1048,7 +1044,7 @@ def main():
     # https://pyoxidizer.readthedocs.io/en/stable/tugger_code_signing.html
     # https://developer.apple.com/developer-id/
     # goto xcode and login with apple id, manager certificates (Developer ID Application and/or Developer ID Installer) online there (only download and double click (install) cer file can not export p12 because no private key)
-    #rcodesign sign --p12-file ~/.p12/foxxdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./foxxdesk-{1}.dmg
+    #rcodesign sign --p12-file ~/.p12/rustdesk-developer-id.p12 --p12-password-file ~/.p12/.cert-pass --code-signature-flags runtime ./rustdesk-{1}.dmg
     codesign -s "Developer ID Application: {0}" --force --options runtime ./foxxdesk-{1}.dmg
     # https://appstoreconnect.apple.com/access/api
     # https://gregoryszorc.com/docs/apple-codesign/stable/apple_codesign_getting_started.html#apple-codesign-app-store-connect-api-key

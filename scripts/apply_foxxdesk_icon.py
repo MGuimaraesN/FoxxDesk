@@ -354,7 +354,7 @@ def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_ro
 
 
 def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int, int], update_ios_contents: bool,
-             changes: dict[str, bytes] | None = None) -> tuple[list[str], dict[str, int], Path]:
+             changes: dict[str, bytes] | None = None, *, source: bytes | None = None) -> tuple[list[str], dict[str, int], Path]:
     src_path = root / source_rel
     if not src_path.exists():
         raise FileNotFoundError(f"Arquivo fonte nao encontrado: {src_path}")
@@ -364,7 +364,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
     report: list[str] = []
     stats = {"planned": 0, "written": 0, "unchanged": 0, "skipped": 0, "errors": 0}
 
-    with Image.open(src_path) as im:
+    with Image.open(src_path if source is None else io.BytesIO(source)) as im:
         src = ensure_rgba(im)
 
         for item in ALL_IMAGE_ASSETS:

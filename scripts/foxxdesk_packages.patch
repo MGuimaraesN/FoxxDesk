@@ -1,0 +1,863 @@
+@@ build.py @@
+-hbb_name = 'rustdesk' + ('.exe' if windows else '')
++hbb_name = 'foxxdesk' + ('.exe' if windows else '')
+@@ build.py @@
+-    content = """Package: rustdesk
++    content = """Package: foxxdesk
+@@ build.py @@
+-Maintainer: rustdesk <info@rustdesk.com>
++Maintainer: MGN Systems <mateus@mguimaraesn.dev>
+@@ build.py @@
+-Conflicts: rustdesk-unattended-wayland
+-Replaces: rustdesk-unattended-wayland
+-Description: A remote control software.
++Conflicts: foxxdesk-unattended-wayland
++Replaces: foxxdesk-unattended-wayland
++Description: FoxxDesk remote desktop and support client
+@@ build.py @@
+         'sed -i "s/ffi.NativeFunction<ffi.Bool Function(DartPort/ffi.NativeFunction<ffi.Uint8 Function(DartPort/g" flutter/lib/generated_bridge.dart')
++    if os.path.exists("scripts/fix_generated_bridge_compat.py"):
++        system2("python3 scripts/fix_generated_bridge_compat.py")
+
+@@ build.py @@
+-    system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/')
++    system2('cp -rf ../target/release/service ./build/macos/Build/Products/Release/FoxxDesk.app/Contents/MacOS/')
++    # Copying the service after flutter build changes the sealed application.
++    system2(
++        'bash ../.github/scripts/sign-macos-app.sh '
++        'build/macos/Build/Products/Release/FoxxDesk.app - '
++        'macos/Runner/Release.entitlements'
++    )
+@@ flutter/android/app/src/main/kotlin/ffi.kt @@
+-import com.carriez.flutter_hbb.RdClipboardManager
++import com.foxxdesk.RdClipboardManager
+@@ flutter/android/app/src/main/res/values/strings.xml @@
+-    <string name="app_name">RustDesk</string>
+-    <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when RustDesk screen sharing is established</string>
+-    <string name="foreground_service_special_use_subtype">Keeps the RustDesk remote desktop host available for authorized unattended connections and foreground notifications without starting screen capture before user approval.</string>
++    <string name="app_name">FoxxDesk</string>
++    <string name="accessibility_service_description">Allow other devices to control your phone using virtual touch, when FoxxDesk screen sharing is established</string>
++    <string name="foreground_service_special_use_subtype">Keeps the FoxxDesk remote desktop host available for authorized unattended connections and foreground notifications without starting screen capture before user approval.</string>
+@@ flutter/lib/common.dart @@
+-        launchUrl(Uri.parse('https://rustdesk.com'));
++        launchUrl(Uri.parse('@website@'));
+@@ flutter/lib/desktop/pages/desktop_setting_page.dart @@
+-                    launchUrlString('https://rustdesk.com/privacy.html');
++                    launchUrlString(kFoxxDeskPrivacyUrl);
+@@ flutter/lib/desktop/pages/desktop_setting_page.dart @@
+                   ).marginSymmetric(vertical: 4.0)),
++              if (!bind.isCustomClient())
++                InkWell(
++                  onTap: () => launchUrlString(kFoxxDeskReleasesUrl),
++                  child: Text(translate('Download'), style: linkStyle)
++                      .marginSymmetric(vertical: 4.0),
++                ),
+               InkWell(
+@@ flutter/lib/desktop/pages/desktop_setting_page.dart @@
+-                    launchUrlString('https://rustdesk.com');
++                    launchUrlString('@website@');
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+-const url = 'https://rustdesk.com/';
++const url = '@website@/';
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+-                  child: Text('rustdesk.com',
++                  child: Text('@domain@',
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+-              onPressed: (context) =>
+-                  launchUrlString('https://rustdesk.com/privacy.html'),
++              onPressed: (context) => launchUrlString(kFoxxDeskPrivacyUrl),
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+               leading: Icon(Icons.privacy_tip),
+-            )
++            ),
++            if (!bind.isCustomClient())
++              SettingsTile(
++                title: Text(translate('Download')),
++                onPressed: (context) => launchUrlString(kFoxxDeskReleasesUrl),
++                leading: Icon(Icons.download),
++              ),
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+-              const url = 'https://rustdesk.com/';
++              const url = '@website@/';
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+               padding: EdgeInsets.symmetric(vertical: 8),
+-              child: Text('rustdesk.com',
++              child: Text('@domain@',
+                   style: TextStyle(
+@@ res/msi/preprocess.py @@
+-        default="../../rustdesk",
++        default="../../foxxdesk",
+@@ res/msi/preprocess.py @@
+-        "--app-name", type=str, default="RustDesk", help="The app name."
++        "--app-name", type=str, default="FoxxDesk", help="The app name."
+@@ res/msi/preprocess.py @@
+-        default="Purslane Tech Pte. Ltd.",
++        default="MGN Systems",
+@@ res/msi/preprocess.py @@
+-        "Package/Components/RustDesk.wxs",
++        "Package/Components/FoxxDesk.wxs",
+@@ res/msi/preprocess.py @@
+-    target = Path(sys.argv[0]).parent.joinpath("Package/Components/RustDesk.wxs")
++    target = Path(sys.argv[0]).parent.joinpath("Package/Components/FoxxDesk.wxs")
+@@ res/msi/preprocess.py @@
+-def update_license_file(app_name):
+-    if app_name == "RustDesk":
+-        return
+-    license_file = Path(sys.argv[0]).parent.joinpath("Package/License.rtf")
+-    with open(license_file, "r", encoding="utf-8") as f:
+-        license_content = f.read()
+-    license_content = license_content.replace("website rustdesk.com and other ", "")
+-    license_content = license_content.replace("RustDesk", app_name)
+-    license_content = re.sub(r"Purslane(?: Tech Pte\.)? Ltd", app_name, license_content, flags=re.IGNORECASE)
+-    with open(license_file, "w", encoding="utf-8") as f:
+-        f.write(license_content)
++def write_agpl_license():
++    msi_dir = Path(__file__).resolve().parent
++    license_lines = (msi_dir.parents[1] / "LICENCE").read_text(encoding="ascii").splitlines()
++    escaped = str.maketrans({"\\": r"\\", "{": r"\{", "}": r"\}"})
++    license_text = "\n".join(line.translate(escaped) + r"\par" for line in license_lines)
++    rtf = r"{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\f0\fs20" + "\n" + license_text + "\n}"
++    (msi_dir / "Package/Resources/license.rtf").write_text(rtf, encoding="ascii")
+@@ res/msi/preprocess.py @@
+-    update_license_file(app_name)
++    write_agpl_license()
+@@ res/msi/preprocess.py @@
+-    if app_name != "RustDesk":
++    if app_name != "FoxxDesk":
+@@ res/msi/Package/Package.wxs @@
+-		<WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
++		<WixVariable Id="WixUILicenseRtf" Value="Resources\license.rtf" />
+@@ libs/scrap/src/common/drmtap_dl.rs @@
+-        const INSTALLED: &str = "/usr/lib/rustdesk/libdrmtap.so.0";
++        const INSTALLED: &str = "/usr/lib/foxxdesk/libdrmtap.so.0";
+@@ libs/portable/src/main.rs @@
+-const APP_PREFIX: &str = "rustdesk";
++const APP_PREFIX: &str = "foxxdesk";
+@@ .github/workflows/bridge.yml @@
+           cp ./flutter/macos/Runner/bridge_generated.h ./flutter/ios/Runner/bridge_generated.h
+
++      - name: Patch FoxxDesk bridge compatibility
++        shell: bash
++        run: python3 scripts/fix_generated_bridge_compat.py
++
+       - name: Upload Artifact
+         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+@@ res/PKGBUILD @@
+-pkgname=rustdesk
++pkgname=foxxdesk
+@@ res/PKGBUILD @@
+-license=('AGPL-3.0')
++license=('AGPL-3.0-only')
+@@ res/rpm-flutter.spec @@
+-Name:       rustdesk
++Name:       foxxdesk
+@@ res/rpm-flutter.spec @@
+-License:    GPL-3.0
+-URL:        https://rustdesk.com
+-Vendor:     rustdesk <info@rustdesk.com>
++License:    AGPL-3.0-only
++URL:        @website@
++Vendor:     MGN Systems <mateus@mguimaraesn.dev>
+@@ res/rpm-flutter-suse.spec @@
+-Name:       rustdesk
++Name:       foxxdesk
+@@ res/rpm-flutter-suse.spec @@
+-License:    GPL-3.0
+-URL:        https://rustdesk.com
+-Vendor:     rustdesk <info@rustdesk.com>
++License:    AGPL-3.0-only
++URL:        @website@
++Vendor:     MGN Systems <mateus@mguimaraesn.dev>
+@@ appimage/AppImageBuilder-aarch64.yml @@
+-    id: rustdesk
+-    name: rustdesk
+-    icon: rustdesk
++    id: foxxdesk
++    name: FoxxDesk
++    icon: foxxdesk
+@@ appimage/AppImageBuilder-x86_64.yml @@
+-    id: rustdesk
+-    name: rustdesk
+-    icon: rustdesk
++    id: foxxdesk
++    name: FoxxDesk
++    icon: foxxdesk
+@@ flatpak/foxxdesk.json @@
+-  "rename-desktop-file": "rustdesk.desktop",
++  "rename-desktop-file": "foxxdesk.desktop",
+@@ flatpak/foxxdesk.json @@
+-  "rename-icon": "rustdesk",
++  "rename-icon": "foxxdesk",
+@@ flatpak/foxxdesk.json @@
+-      "name": "rustdesk",
++      "name": "foxxdesk",
+@@ flatpak/foxxdesk.json @@
+-        "bsdtar -Oxf rustdesk.deb data.tar.xz | bsdtar -xf -",
++        "bsdtar -Oxf foxxdesk.deb data.tar.xz | bsdtar -xf -",
+@@ flatpak/foxxdesk.json @@
+-        "mkdir -p /app/bin && ln -s /app/share/rustdesk/rustdesk /app/bin/rustdesk"
++        "install -Dm644 com.foxxdesk.client.metainfo.xml /app/share/metainfo/com.foxxdesk.client.metainfo.xml",
++        "mkdir -p /app/bin && ln -s /app/share/foxxdesk/foxxdesk /app/bin/foxxdesk"
+@@ flatpak/foxxdesk.json @@
+-          "path": "rustdesk.deb"
++          "path": "foxxdesk.deb"
+@@ flatpak/foxxdesk.json @@
+-          "path": "com.rustdesk.RustDesk.metainfo.xml"
++          "path": "com.foxxdesk.client.metainfo.xml"
+@@ flatpak/com.foxxdesk.client.metainfo.xml @@
+-  <id>com.rustdesk.RustDesk</id>
++  <id>com.foxxdesk.client</id>
+@@ flatpak/com.foxxdesk.client.metainfo.xml @@
+-  <developer id="com.rustdesk">
+-    <name>RustDesk</name>
++  <developer id="com.foxxdesk">
++    <name>MGN Systems</name>
+@@ flatpak/com.foxxdesk.client.metainfo.xml @@
+-  <launchable type="desktop-id">com.rustdesk.RustDesk.desktop</launchable>
++  <launchable type="desktop-id">com.foxxdesk.client.desktop</launchable>
+@@ flatpak/com.foxxdesk.client.metainfo.xml @@
+-  <name>RustDesk</name>
++  <name>FoxxDesk</name>
+@@ flatpak/com.foxxdesk.client.metainfo.xml @@
+-  <url type="homepage">https://rustdesk.com</url>
++  <url type="homepage">@website@</url>
+@@ res/foxxdesk.service @@
+-Description=RustDesk
++Description=FoxxDesk
+@@ res/foxxdesk.service @@
+-ExecStart=/usr/bin/rustdesk --service
++ExecStart=/usr/bin/foxxdesk --service
+@@ res/foxxdesk.service @@
+-ExecStop=pkill -f "rustdesk --"
++ExecStop=pkill -f "foxxdesk --"
+@@ res/foxxdesk.service @@
+-PIDFile=/run/rustdesk.pid
++PIDFile=/run/foxxdesk.pid
+@@ .github/workflows/bridge.yml @@
+   RUST_VERSION: "1.75" # https://github.com/rustdesk/rustdesk/discussions/7503
+
++permissions:
++  contents: read
++
+ jobs:
+@@ .github/workflows/bridge.yml @@
+         run: |
++          git submodule sync --recursive
++          git submodule update --init --recursive
++          test -f libs/hbb_common/Cargo.toml
+           cargo install cargo-expand --version ${{ env.CARGO_EXPAND_VERSION }} --locked
+@@ res/vcpkg/opus/portfile.cmake @@
+     list(APPEND ADDITIONAL_OPUS_OPTIONS "-DOPUS_DISABLE_INTRINSICS=ON -DCOMPILER_SUPPORTS_NEON=OFF") # for HEAD (and future Opus release)
+ endif()
+
++# FoxxDesk: match the MSVC runtime to the vcpkg triplet.
++if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_MINGW)
++    if(VCPKG_CRT_LINKAGE STREQUAL "static")
++        list(APPEND ADDITIONAL_OPUS_OPTIONS "-DOPUS_STATIC_RUNTIME=ON")
++    else()
++        list(APPEND ADDITIONAL_OPUS_OPTIONS "-DOPUS_STATIC_RUNTIME=OFF")
++    endif()
++endif()
++
+ vcpkg_cmake_configure(
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule : %d, last error: %d", (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule : %lld, last error: %d", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule \"%ls\" : %d, last error: %d", rulename, (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to change firewall rule \"%ls\" : %lld, last error: %d", rulename, static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to add registry name \"%ls\", %d, %d", valueName, (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to add registry name \"%ls\", %lld, %d", valueName, static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    // Why RegSetValueExW always return 998?
+-    //
++    // Pass the address of the DWORD to RegSetValueExW.
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    result = RegSetValueExW(hKey, valueName, 0, valueType, reinterpret_cast<const BYTE*>(valueData), valueDataSize);
++    result = RegSetValueExW(hKey, valueName, 0, valueType, reinterpret_cast<const BYTE*>(&valueData), valueDataSize);
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to remove amyuni idd : %d, last error: %d", (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to remove amyuni idd : %lld, last error: %d", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to create service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to create service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to start service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to start service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    if ((int)hi <= 32) {
+-        WcaLog(LOGMSG_STANDARD, "Failed to delete service with shell : %d, last error: 0x%02X.", (int)hi, GetLastError());
++    if (reinterpret_cast<INT_PTR>(hi) <= 32) {
++        WcaLog(LOGMSG_STANDARD, "Failed to delete service with shell : %lld, last error: 0x%02X.", static_cast<long long>(reinterpret_cast<INT_PTR>(hi)), GetLastError());
+@@ res/msi/CustomActions/RemotePrinter.cpp @@
+-    LPCWCH RD_DEFAULT_APP_NAME = L"RustDesk";
++    LPCWCH RD_DEFAULT_APP_NAME = L"FoxxDesk";
+@@ res/msi/Package/Fragments/AddRemoveProperties.wxs @@
+-		<Property Id="LAUNCH_TRAY_APP" Value="Y" />
++		<Property Id="LAUNCH_TRAY_APP" Value="Y" />
++		<Property Id="DEFERFOXXDESKSTART" Secure="yes" />
+
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="AR_Comment" Value="RustDesk" />
++	<String Id="AR_Comment" Value="FoxxDesk" />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="F_App" Value="RustDesk" />
+-	<String Id="F_App_Desc" Value="RustDesk - Main programs installations." />
++	<String Id="F_App" Value="FoxxDesk" />
++	<String Id="F_App_Desc" Value="FoxxDesk - Main programs installations." />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="SC_Uninstall" Value="Uninstall RustDesk" />
+-	<String Id="SC_Uninstall_Desc" Value="Removes RustDesk or parts of it from the computer" />
++	<String Id="SC_Uninstall" Value="Uninstall FoxxDesk" />
++	<String Id="SC_Uninstall_Desc" Value="Removes FoxxDesk or parts of it from the computer" />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="SC_Client" Value="RustDesk" />
+-	<String Id="SC_Client_Desc" Value="Start RustDesk." />
++	<String Id="SC_Client" Value="FoxxDesk" />
++	<String Id="SC_Client_Desc" Value="Start FoxxDesk." />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="SC_Client_Tray" Value="RustDesk Tray" />
+-	<String Id="SC_Client_Tray_Desc" Value="Start RustDesk tray." />
++	<String Id="SC_Client_Tray" Value="FoxxDesk Tray" />
++	<String Id="SC_Client_Tray_Desc" Value="Start FoxxDesk tray." />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="F_Server_Desc" Value="The server part of RustDesk. Provides the MediaLibrary and other services." />
++	<String Id="F_Server_Desc" Value="The server part of FoxxDesk. Provides the MediaLibrary and other services." />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="Service_DisplayName" Value="RustDesk Service" />
+-	<String Id="Service_Description" Value="This service runs the RustDesk Server." />
++	<String Id="Service_DisplayName" Value="FoxxDesk Service" />
++	<String Id="Service_Description" Value="This service runs the FoxxDesk Server." />
+@@ res/msi/Package/Language/Package.en-us.wxl @@
+-	<String Id="MyInstallDirDlgPrinter" Value="Install RustDesk Printer" />
++	<String Id="MyInstallDirDlgPrinter" Value="Install FoxxDesk Printer" />
++	<String Id="MyInstallDirDlgStartSoftware" Value="Defer starting FoxxDesk and its remote access service" />
++	<String Id="MyInstallDirDlgPrivacyNotice" Value="Setup adds system entries and may add firewall rules. When started, FoxxDesk can contact the configured or default connection servers." />
++	<String Id="MyInstallDirDlgPrivacyPolicy" Value="Privacy policy" />
+@@ res/msi/Package/UI/MyInstallDirDlg.wxs @@
+-                <Control Id="ChkBoxStartMenuShortcuts" Type="CheckBox" X="20" Y="140" Width="290" Height="17" Property="STARTMENUSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgStartMenuShortcuts)" />
+-                <Control Id="ChkBoxDesktopShortcuts" Type="CheckBox" X="20" Y="160" Width="290" Height="17" Property="DESKTOPSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgDesktopShortcuts)" />
+-                <Control Id="ChkBoxInstallPrinter" Type="CheckBox" X="20" Y="180" Width="290" Height="17" Property="PRINTER" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgPrinter)" />
++                <Control Id="ChkBoxStartMenuShortcuts" Type="CheckBox" X="20" Y="126" Width="290" Height="16" Property="STARTMENUSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgStartMenuShortcuts)" />
++                <Control Id="ChkBoxDesktopShortcuts" Type="CheckBox" X="20" Y="143" Width="290" Height="16" Property="DESKTOPSHORTCUTS" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgDesktopShortcuts)" />
++                <Control Id="ChkBoxInstallPrinter" Type="CheckBox" X="20" Y="160" Width="290" Height="16" Property="PRINTER" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgPrinter)" />
++                <Control Id="ChkBoxDeferFoxxDeskStart" Type="CheckBox" X="20" Y="177" Width="330" Height="16" Property="DEFERFOXXDESKSTART" CheckBoxValue="1" Text="!(loc.MyInstallDirDlgStartSoftware)" />
++                <Control Id="PrivacyNotice" Type="Text" X="20" Y="195" Width="330" Height="23" Text="!(loc.MyInstallDirDlgPrivacyNotice)" />
++                <Control Id="PrivacyPolicy" Type="Hyperlink" X="20" Y="218" Width="330" Height="14" Text="&lt;a href=&quot;@website@/privacy/&quot;&gt;!(loc.MyInstallDirDlgPrivacyPolicy)&lt;/a&gt;" />
+@@ res/msi/preprocess.py @@
+         "msi": "ARPCONTACT",
+-        "v": "https://github.com/rustdesk/rustdesk",
++        "v": "@repository@",
+@@ res/msi/preprocess.py @@
+-        "v": "https://github.com/rustdesk/rustdesk/issues/",
++        "v": "@repository@/issues",
+@@ res/msi/preprocess.py @@
+         "msi": "ARPREADME",
+-        "v": "https://github.com/rustdesk/rustdesk",
++        "v": "@repository@",
+@@ res/msi/preprocess.py @@
+-            lines[i] = line.replace("RustDesk", app_name)
++            lines[i] = line.replace("FoxxDesk", app_name)
+@@ libs/portable/generate.py @@
+-                      help="specify startup file in --folder, default is rustdesk.exe")
++                      help="specify startup file in --folder, default is foxxdesk.exe")
+@@ libs/portable/generate.py @@
+-    folder = options.folder or './rustdesk'
++    folder = options.folder or './foxxdesk'
+@@ libs/portable/generate.py @@
+-        options.executable = 'rustdesk.exe'
++        options.executable = 'foxxdesk.exe'
+@@ flutter/lib/desktop/pages/connection_page.dart @@
+-    const url = "https://rustdesk.com/pricing";
++    const url = "@repository@/blob/main/docs/SELF-HOSTING.md";
+@@ flutter/lib/desktop/pages/connection_page.dart @@
+-              ? translate("connecting_status")
++              ? translate("Connecting...")
+@@ flutter/lib/desktop/pages/desktop_home_page.dart @@
+-        final Uri url = Uri.parse('https://rustdesk.com/download');
++        final Uri url = Uri.parse('@repository@/releases');
+@@ flutter/lib/desktop/pages/install_page.dart @@
+ import 'package:flutter_hbb/common.dart';
++import 'package:flutter_hbb/consts.dart';
+ import 'package:flutter_hbb/desktop/widgets/install_directory_confirmation.dart';
+@@ flutter/lib/desktop/pages/install_page.dart @@
+               Option(printer, label: 'Install {$appName} Printer'),
++              Text(translate('windows-install-privacy-tip'))
++                  .marginOnly(top: em),
++              TextButton(
++                onPressed: () => launchUrlString(kFoxxDeskPrivacyUrl),
++                child: Text(translate('Privacy Statement')),
++              ),
+               Container(
+@@ flutter/lib/desktop/pages/install_page.dart @@
+-                                'https://rustdesk.com/privacy.html'),
++                                '@repository@/blob/main/LICENCE'),
+@@ flutter/lib/desktop/pages/install_page.dart @@
+-                              message: 'https://rustdesk.com/privacy.html',
++                              message: '@repository@/blob/main/LICENCE',
+@@ flutter/lib/desktop/pages/desktop_setting_page.dart @@
+     final outgoingOnly = bind.isOutgoingOnly();
+-    final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
+-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+     final children = <Widget>[
+@@ flutter/lib/desktop/pages/desktop_setting_page.dart @@
+       ],
+-      if (!isWeb && !bind.isCustomClient())
+-        _OptionCheckBox(
+-          context,
+-          'Check for software update on startup',
+-          kOptionEnableCheckUpdate,
+-          isServer: false,
+-        ),
+-      if (showAutoUpdate)
+-        _OptionCheckBox(
+-          context,
+-          'Auto update',
+-          kOptionAllowAutoUpdate,
+-          isServer: true,
+-        ),
+       if (isWindows && !outgoingOnly)
+@@ flutter/lib/desktop/widgets/tabbar_widget.dart @@
+-                              "RustDesk",
++                              "FoxxDesk",
+@@ flutter/lib/mobile/pages/connection_page.dart @@
+-              final url = 'https://rustdesk.com/download';
++              final url = '@repository@/releases';
+@@ flutter/lib/mobile/pages/home_page.dart @@
+-        fakelink = "rustdesk://${list.join(s)}";
++        fakelink = "foxxdesk://${list.join(s)}";
+@@ flutter/lib/mobile/pages/server_page.dart @@
+-          Expanded(child: Text(translate('connecting_status')))
++          Expanded(child: Text(translate('Connecting...')))
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+   var _enableStartOnBoot = false;
+-  var _checkUpdateOnStartup = false;
+   var _showTerminalExtraKeys = false;
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+         _enableStartOnBoot = enableStartOnBoot;
+       }
+
+-      var checkUpdateOnStartup =
+-          mainGetLocalBoolOptionSync(kOptionEnableCheckUpdate);
+-      if (checkUpdateOnStartup != _checkUpdateOnStartup) {
+-        update = true;
+-        _checkUpdateOnStartup = checkUpdateOnStartup;
+-      }
+-
+       var floatingWindowDisabled =
+@@ flutter/lib/mobile/pages/settings_page.dart @@
+         }));
+
+-    if (!bind.isCustomClient()) {
+-      enhancementsTiles.add(
+-        SettingsTile.switchTile(
+-          initialValue: _checkUpdateOnStartup,
+-          title:
+-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+-            Text(translate('Check for software update on startup')),
+-          ]),
+-          onToggle: (bool toValue) async {
+-            await mainSetLocalBoolOption(kOptionEnableCheckUpdate, toValue);
+-            setState(() => _checkUpdateOnStartup = toValue);
+-          },
+-        ),
+-      );
+-    }
+-
+     enhancementsTiles.add(
+@@ flutter/lib/mobile/widgets/gesture_help.dart @@
+-  static const String _family = 'gestureicons';
++  static const String _family = 'GestureIcons';
+@@ flutter/windows/runner/main.cpp @@
+-  std::wstring app_name = L"RustDesk";
++  std::wstring app_name = L"FoxxDesk";
+@@ flutter/windows/CMakeLists.txt @@
+-project(rustdesk LANGUAGES CXX)
++project(foxxdesk LANGUAGES CXX)
+@@ flutter/linux/my_application.cc @@
+-    GdkPixbuf* icon = gtk_icon_theme_load_icon(theme, "rustdesk", icons[i], GTK_ICON_LOOKUP_NO_SVG, NULL);
++    GdkPixbuf* icon = gtk_icon_theme_load_icon(theme, "foxxdesk", icons[i], GTK_ICON_LOOKUP_NO_SVG, NULL);
+@@ flutter/linux/my_application.cc @@
+-    gtk_header_bar_set_title(header_bar, "rustdesk");
++    gtk_header_bar_set_title(header_bar, "foxxdesk");
+@@ flutter/linux/my_application.cc @@
+-    gtk_window_set_title(window, "rustdesk");
++    gtk_window_set_title(window, "foxxdesk");
+@@ flutter/macos/Runner.xcodeproj/project.pbxproj @@
+-		33CC10ED2044A3C60003C045 /* RustDesk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RustDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
++		33CC10ED2044A3C60003C045 /* FoxxDesk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FoxxDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+@@ flutter/macos/Runner.xcodeproj/project.pbxproj @@
+-				33CC10ED2044A3C60003C045 /* RustDesk.app */,
++				33CC10ED2044A3C60003C045 /* FoxxDesk.app */,
+@@ flutter/macos/Runner.xcodeproj/project.pbxproj @@
+-			productReference = 33CC10ED2044A3C60003C045 /* RustDesk.app */;
++			productReference = 33CC10ED2044A3C60003C045 /* FoxxDesk.app */;
+@@ flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme @@
+-               BuildableName = "RustDesk.app"
++               BuildableName = "FoxxDesk.app"
+@@ flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme @@
+-            BuildableName = "RustDesk.app"
++            BuildableName = "FoxxDesk.app"
+             BlueprintName = "Runner"
+             ReferencedContainer = "container:Runner.xcodeproj">
+          </BuildableReference>
+       </MacroExpansion>
+@@ flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme @@
+-            BuildableName = "RustDesk.app"
++            BuildableName = "FoxxDesk.app"
+             BlueprintName = "Runner"
+             ReferencedContainer = "container:Runner.xcodeproj">
+          </BuildableReference>
+       </BuildableProductRunnable>
+    </LaunchAction>
+@@ flutter/macos/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme @@
+-            BuildableName = "RustDesk.app"
++            BuildableName = "FoxxDesk.app"
+             BlueprintName = "Runner"
+             ReferencedContainer = "container:Runner.xcodeproj">
+          </BuildableReference>
+       </BuildableProductRunnable>
+    </ProfileAction>
+@@ flutter/macos/Runner/Base.lproj/MainMenu.xib @@
+-        <customObject id="Voe-Tx-rLC" customClass="AppDelegate" customModule="RustDesk" customModuleProvider="target">
++        <customObject id="Voe-Tx-rLC" customClass="AppDelegate" customModule="FoxxDesk" customModuleProvider="target">
+@@ flutter/macos/Runner/Base.lproj/MainMenu.xib @@
+-        <window title="APP_NAME" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" releasedWhenClosed="NO" animationBehavior="default" id="QvC-M9-y7g" customClass="MainFlutterWindow" customModule="RustDesk" customModuleProvider="target">
++        <window title="APP_NAME" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" releasedWhenClosed="NO" animationBehavior="default" id="QvC-M9-y7g" customClass="MainFlutterWindow" customModule="FoxxDesk" customModuleProvider="target">
+@@ flutter/macos/Runner/Info.plist @@
+-			<string>com.carriez.rustdesk</string>
++			<string>com.carriez.foxxdesk</string>
+@@ flutter/macos/Runner/Info.plist @@
+-				<string>rustdesk</string>
++				<string>foxxdesk</string>
+@@ src/ui.rs @@
+         let app_dir = std::env::var("APPDIR").unwrap_or("".to_string());
+-        let mut so_path = "/usr/share/rustdesk/libsciter-gtk.so".to_owned();
+         for (prefix, dir) in [
+@@ src/ui.rs @@
+-            let path = format!("{prefix}{dir}/share/rustdesk/libsciter-gtk.so");
+-            if std::path::Path::new(&path).exists() {
+-                so_path = path;
++            let path = format!("{prefix}{dir}/share/foxxdesk/libsciter-gtk.so");
++            if std::path::Path::new(&path).is_file() {
++                if let Err(error) = sciter::set_library(&path) {
++                    log::error!("Failed to load Sciter from {}: {}", path, error);
++                    return;
++                }
+@@ src/ui.rs @@
+         }
+-        sciter::set_library(&so_path).ok();
+     }
+     #[cfg(windows)]
+@@ src/lang.rs @@
+     let (name, placeholder_value) = extract_placeholder(&name);
++    let upstream_server =
++        name.starts_with("upgrade_rustdesk_server_pro") || name == "server-oss-not-support-tip";
+     let replace = |s: &&str| {
+@@ src/lang.rs @@
+-        let mut s = s.to_string();
++        let mut s = if upstream_server {
++            s.replace("FoxxDesk", "RustDesk")
++        } else {
++            s.to_string()
++        };
+@@ src/lang.rs @@
+-            if s.contains("RustDesk")
+-                && !name.starts_with("upgrade_rustdesk_server_pro")
+-                && name != "powered_by_me"
+-            {
++            if s.contains("RustDesk") && !upstream_server && name != "powered_by_me" {
+@@ src/ui/index.tis @@
+-            return translate('connecting_status');
++            return translate('Connecting...');
+@@ src/ui/index.tis @@
+-        handler.open_url("https://rustdesk.com/blog/id-relay-set/");
++        handler.open_url("@repository@/blob/main/docs/SELF-HOSTING.md");
+@@ src/ui/index.tis @@
+-            <div .link .custom-event url='https://rustdesk.com/privacy.html'>" + translate("Privacy Statement") + "</div> \
+-            <div .link .custom-event url='https://rustdesk.com'>" + translate("Website") + "</div> \
++            <div .link .custom-event url='@website@/privacy/'>" + translate("Privacy Statement") + "</div> \
++            <div .link .custom-event url='@repository@/releases'>" + translate("Download") + "</div> \
++            <div .link .custom-event url='@website@'>" + translate("Website") + "</div> \
++            <div .link .custom-event url='https://sciter.com/'>This application uses Sciter Engine, copyright Terra Informatica Software, Inc.</div> \
+@@ src/ui/index.tis @@
+-        handler.open_url("https://rustdesk.com/download");
++        handler.open_url("@repository@/releases");
+@@ src/ui/index.tis @@
+-            handler.open_url("https://rustdesk.com");
++            handler.open_url("@website@");
+@@ src/ui/index.tis @@
+-    handler.open_url("https://rustdesk.com");
++    handler.open_url("@website@");
+@@ src/ui/install.tis @@
+             <div><button|checkbox #desktopicon {desktop_icon}>{translate('Create desktop icon')}</button></div>
++            <div style="margin-top: 1em;">{translate('windows-install-privacy-tip')}</div>
++            <div #privacy .link>{translate('Privacy Statement')}</div>
+             <div #agreement .link style="margin-top: 2em;">{translate('End-user license agreement')}</div>
+@@ src/ui/install.tis @@
+-        view.open_url("http://rustdesk.com/privacy");
++        view.open_url("@repository@/blob/main/LICENCE");
++    }
++
++    event click $(#privacy) {
++        view.open_url("@website@/privacy/");
+@@ src/auth_2fa.rs @@
+-const ISSUER: &str = "RustDesk";
++const ISSUER: &str = "FoxxDesk";
+@@ src/platform/windows.rs @@
+-        .join("rustdesk-sciter");
+-    let dst = dir.join("rustdesk.exe");
++        .join("foxxdesk-sciter");
++    let dst = dir.join("foxxdesk.exe");
+@@ src/platform/windows.rs @@
+-        .join("RustDesk")
++        .join("FoxxDesk")
+@@ src/platform/windows.rs @@
+-                if (file_name.starts_with("rustdesk-")
++                if (file_name.starts_with("foxxdesk-")
+@@ src/platform/windows.rs @@
+-    let caption = "RustDesk Output"
++    let caption = "FoxxDesk Output"
+@@ src/server/dbus.rs @@
+-const DBUS_NAME: &str = "org.rustdesk.rustdesk";
++const DBUS_NAME: &str = "org.foxxdesk.foxxdesk";
+@@ src/naming.rs @@
+-            Ok(name) => println!("rustdesk-custom_serverd-{}.exe", name),
++            Ok(name) => println!("foxxdesk-custom_serverd-{}.exe", name),
+@@ src/rendezvous_mediator.rs @@
+-                            log::warn!("Server requires deployment. Run `rustdesk --deploy --token <api_token>` on this device.");
++                            log::warn!("Server requires deployment. Run `foxxdesk --deploy --token <api_token>` on this device.");
+@@ src/ui_session_interface.rs @@
+-                handler.on_error("Invalid arguments, usage:<br><br> rustdesk --port-forward remote-id listen-port remote-host remote-port");
++                handler.on_error("Invalid arguments, usage:<br><br> foxxdesk --port-forward remote-id listen-port remote-host remote-port");
+@@ libs/base/src/platform/mod.rs @@
+-            "RustDesk",
++            "FoxxDesk",
+@@ libs/clipboard/src/platform/unix/fuse/mod.rs @@
+-        MountOption::FSName("rustdesk-cliprdr-fs".to_string()),
++        MountOption::FSName("foxxdesk-cliprdr-fs".to_string()),
+@@ src/whiteboard/linux.rs @@
+-            .with_title("RustDesk whiteboard")
++            .with_title("FoxxDesk whiteboard")
+@@ src/whiteboard/macos.rs @@
+-            .with_title("RustDesk whiteboard")
++            .with_title("FoxxDesk whiteboard")
+@@ src/whiteboard/windows.rs @@
+-        .with_title("RustDesk whiteboard")
++        .with_title("FoxxDesk whiteboard")
+@@ res/msi/Package/Components/FoxxDesk.wxs @@
+-			<Custom Action="CreateStartService" Before="InstallFinalize" Condition="(NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />
+-			<Custom Action="CreateStartService.SetParam" Before="CreateStartService" Condition="(NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />
++			<Custom Action="CreateStartService" Before="InstallFinalize" Condition="NOT DEFERFOXXDESKSTART AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />
++			<Custom Action="CreateStartService.SetParam" Before="CreateStartService" Condition="NOT DEFERFOXXDESKSTART AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)" />
+@@ res/msi/Package/Components/FoxxDesk.wxs @@
+-			<Custom Action="LaunchApp" After="InstallFinalize" Condition="(NOT UILevel=2) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) "/>
+-			<Custom Action="LaunchAppTray" After="InstallFinalize" Condition="(LAUNCH_TRAY_APP=&quot;Y&quot; OR LAUNCH_TRAY_APP=&quot;1&quot;) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)"/>
++			<Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT DEFERFOXXDESKSTART AND (NOT UILevel=2) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE))"/>
++			<Custom Action="LaunchAppTray" After="InstallFinalize" Condition="NOT DEFERFOXXDESKSTART AND (LAUNCH_TRAY_APP=&quot;Y&quot; OR LAUNCH_TRAY_APP=&quot;1&quot;) AND (NOT (Installed AND REMOVE AND NOT UPGRADINGPRODUCTCODE)) AND (NOT STOP_SERVICE=&quot;&apos;Y&apos;&quot;) AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)"/>
+@@ res/msi/Package/Components/FoxxDesk.wxs @@
+-			<Component Id="App.StartupFolder.ShortcutTray" Guid="B1D1E2BB-E53E-E159-DB7C-744D5C726A8C" Condition="STARTUPSHORTCUTS = 1 AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)">
++			<Component Id="App.StartupFolder.ShortcutTray" Guid="B1D1E2BB-E53E-E159-DB7C-744D5C726A8C" Condition="STARTUPSHORTCUTS = 1 AND NOT DEFERFOXXDESKSTART AND (NOT CC_CONNECTION_TYPE=&quot;outgoing&quot;)">
+@@ .github/workflows/ci.yml @@
+       - "flatpak/**"
+
++permissions:
++  contents: read
++
+ jobs:
+@@ .github/workflows/ci.yml @@
+-      uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505 # v1
+-      with:
+-        use-cross: ${{ matrix.job.use-cross }}
+-        command: build
+-        args: --locked --target=${{ matrix.job.target }}
+-
+-    - name: clean
+-      shell: bash
+-      run: |
+-        cargo clean
++      env:
++        TARGET: ${{ matrix.job.target }}
++      run: cargo build --locked --target="$TARGET"
+@@ .github/workflows/ci.yml @@
+
+-        #deprecated echo ::set-output name=CARGO_TEST_OPTIONS::${CARGO_TEST_OPTIONS}
+         echo "CARGO_TEST_OPTIONS=${CARGO_TEST_OPTIONS}" >> $GITHUB_ENV
+@@ .github/workflows/ci.yml @@
+-      uses: actions-rs/cargo@844f36862e911db73fe0815f00a4a2602c279505 # v1
+-      with:
+-        use-cross: ${{ matrix.job.use-cross }}
+-        command: test
+-        args: --locked --target=${{ matrix.job.target }} ${{ steps.test-options.outputs.CARGO_TEST_OPTIONS}}
++      shell: bash
++      env:
++        TARGET: ${{ matrix.job.target }}
++        TEST_OPTIONS: ${{ steps.test-options.outputs.CARGO_TEST_OPTIONS }}
++      run: |
++        read -ra options <<< "$TEST_OPTIONS"
++        cargo test --locked --target="$TARGET" "${options[@]}"
+@@ .github/workflows/playground.yml @@
+   API_SERVER: "${{ secrets.API_SERVER }}"
+-  UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
+   SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}"
+@@ .github/workflows/playground.yml @@
+-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
++          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
+@@ .github/workflows/playground.yml @@
+-          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict ./flutter/build/macos/Build/Products/Release/RustDesk.app -vvv
+-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+-          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict rustdesk-${{ env.VERSION }}.dmg -vvv
+-          # notarize the rustdesk-${{ env.VERSION }}.dmg
+-          rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple rustdesk-${{ env.VERSION }}.dmg
++          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict ./flutter/build/macos/Build/Products/Release/FoxxDesk.app -vvv
++          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
++          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
++          # notarize the foxxdesk-${{ env.VERSION }}.dmg
++          rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple foxxdesk-${{ env.VERSION }}.dmg
+@@ .github/workflows/playground.yml @@
+-          for name in rustdesk*??.dmg; do
++          for name in foxxdesk*??.dmg; do
+@@ .github/workflows/playground.yml @@
+-            rustdesk*-${{ matrix.job.arch }}*.dmg
++            foxxdesk*-${{ matrix.job.arch }}*.dmg
+@@ .github/workflows/playground.yml @@
+-              mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
++              mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+@@ .github/workflows/playground.yml @@
+-              mv build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
++              mv build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+@@ .github/workflows/playground.yml @@
+-          mv ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk ./rustdesk-test-${{ matrix.job.ref }}-${{ matrix.job.ndk }}.apk
++          mv ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk ./foxxdesk-test-${{ matrix.job.ref }}-${{ env.NDK_VERSION }}.apk
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+             type: string
+-            default: 'windows-2022'
+         configuration:
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+             type: string
+-            default: 'Release'
+         platform:
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+             type: string
+-            default: 'x64'
+         target_version:
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+             type: string
+-            default: 'Windows10'
+
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+   project_path: WindowInjection/WindowInjection.vcxproj
+
++permissions:
++  contents: read
++
+ jobs:
+@@ .github/workflows/third-party-RustDeskTempTopMostWindow.yml @@
+-        uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
++        uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
+@@ .github/workflows/fdroid.yml @@
+   update-fdroid-version-file:
++    if: github.repository == 'rustdesk/rustdesk'
+     name: Publish RustDesk version file for F-Droid updater
+@@ .github/workflows/flutter-nightly.yml @@
+   run-flutter-nightly-build:
++    if: github.repository == 'rustdesk/rustdesk'
+     uses: ./.github/workflows/flutter-build.yml
+@@ .github/workflows/flutter-nightly.yml @@
+       upload-artifact: true
++      publish-release: true
+       upload-tag: "nightly"
+@@ .github/workflows/flutter-tag.yml @@
+       upload-tag: ${{ github.ref_name }}
++      publish-release: ${{ github.repository == 'rustdesk/rustdesk' }}
+       publish-update-metadata: ${{ github.repository == 'rustdesk/rustdesk' }}
+@@ flutter/lib/common/widgets/login.dart @@
+-                curOP.value == 'rustdesk' || !canStartAuth() ? null : onTap,
++                curOP.value == 'foxxdesk' || !canStartAuth() ? null : onTap,
+@@ flutter/lib/common/widgets/login.dart @@
+-        curOP.value.isNotEmpty && curOP.value != 'rustdesk';
++        curOP.value.isNotEmpty && curOP.value != 'foxxdesk';
+@@ flutter/lib/common/widgets/login.dart @@
+-      curOP.value = 'rustdesk';
++      curOP.value = 'foxxdesk';
+@@ res/rpm.spec @@
+-Name:       rustdesk
++Name:       foxxdesk
+@@ res/rpm.spec @@
+-Summary:    RPM package
+-License:    GPL-3.0
+-URL:        https://rustdesk.com
+-Vendor:     rustdesk <info@rustdesk.com>
++Summary:    FoxxDesk remote desktop and support client
++License:    AGPL-3.0-only
++URL:        @website@
++Vendor:     MGN Systems <mateus@mguimaraesn.dev>
+@@ res/rpm.spec @@
+-The best open-source remote desktop client software, written in Rust.
++FoxxDesk is an open-source remote desktop client based on RustDesk.
+@@ res/rpm-suse.spec @@
+-Name:       rustdesk
++Name:       foxxdesk
+@@ res/rpm-suse.spec @@
+-Summary:    RPM package
+-License:    GPL-3.0
++Summary:    FoxxDesk remote desktop and support client
++License:    AGPL-3.0-only
+@@ res/rpm-suse.spec @@
+-The best open-source remote desktop client software, written in Rust.
++FoxxDesk is an open-source remote desktop client based on RustDesk.
+@@ .github/workflows/flutter-ci.yml @@
+   run-ci:
++    permissions:
++      contents: read
++      actions: read
+     uses: ./.github/workflows/flutter-build.yml
+@@ res/PKGBUILD @@
+-url=""
++url="@website@"
+@@ res/osx-dist.sh @@
+-rm rustdesk-$VERSION.dmg
++rm foxxdesk-$VERSION.dmg
+@@ res/osx-dist.sh @@
+-codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict ./flutter/build/macos/Build/Products/Release/RustDesk.app -vvv
+-create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-$VERSION.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+-codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict rustdesk-$VERSION.dmg -vvv
+-# notarize the rustdesk-${{ env.VERSION }}.dmg
+-rcodesign notary-submit --api-key-path ~/.p12/api-key.json  --staple rustdesk-$VERSION.dmg
++codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict ./flutter/build/macos/Build/Products/Release/FoxxDesk.app -vvv
++create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-$VERSION.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
++codesign --force --options runtime -s $MACOS_CODESIGN_IDENTITY --deep --strict foxxdesk-$VERSION.dmg -vvv
++# notarize the foxxdesk-${{ env.VERSION }}.dmg
++rcodesign notary-submit --api-key-path ~/.p12/api-key.json  --staple foxxdesk-$VERSION.dmg
+@@ Dockerfile @@
+-    mkdir -p /home/user/rustdesk && \
++    mkdir -p /home/user/foxxdesk && \
+@@ entrypoint.sh @@
+-cd "$HOME"/rustdesk || exit 1
++cd "$HOME"/foxxdesk || exit 1
+@@ flutter/ios/exportOptions.plist @@
+- <string>rustdesk-ios-prod-app-store</string>
++ <string>foxxdesk-ios-prod-app-store</string>
+@@ flutter/build_ios.sh @@
+-git apply ~/rustdesk/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
++git apply ~/foxxdesk/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+@@ src/trusted_devices/tests/recovery.rs @@
+     assert_eq!(Config::get(), settings);
+-    assert_eq!(imported.options, options);
++    // Effective options include the fork's defaults, which are omitted on disk.
++    assert_eq!(imported.options, previous.options);
++    assert_eq!(Config::get_options(), options);
+     assert!(configuration::devices().await.is_empty());

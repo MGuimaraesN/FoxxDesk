@@ -12,14 +12,16 @@ import re
 import shutil
 import subprocess
 import sys
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 
 sys.dont_write_bytecode = True
 
-from foxxdesk_identity import ROOT, SUBMODULE, git, identity_changes, read_profile, source_errors
+from foxxdesk_cleanup import BACKUPS, check_references, fingerprint, migrated_sources, residuals, safe_path
+from foxxdesk_identity import ROOT, SUBMODULE, git, read_profile, source_errors
 
 
 CONFIG = (SUBMODULE / "src/config.rs").as_posix()
+UPSTREAM_ICON_SHA256 = "9dc3ea42b25890c70a1b31d37e89c39a02a4f2bbc1a7d80cbbf6859a40bb4973"
 CONNECTION_KEYS = {
     "id_server": "custom-rendezvous-server",
     "relay_server": "relay-server",
@@ -100,14 +102,34 @@ def check_submodule(root: Path, expected: str) -> str:
     return config
 
 
-def plan(root: Path) -> dict[str, bytes]:
+class Plan(dict):
+    def __init__(self, changes=()):
+        super().__init__(changes)
+        self.renames = {}
+        self.removals = {}
+        self.directories = []
+        self.originals = {}
+        self.untracked_updates = set()
+        self.backup = None
+
+
+def plan(root: Path) -> Plan:
     if git(root, "ls-files", "-u"):
         raise ValueError("Resolve Git conflicts before applying the rebrand")
+    tracked = set(git(root, "ls-files", "-z").decode().split("\0"))
+    changes = Plan()
+    safe_path(root, "foxxdesk.toml")
+    safe_path(root, CONFIG)
     identity, profile = read_profile(root)
     expected = profile["checks"]["connection_sha256"]
     config = check_submodule(root, expected)
     updated = connection_config(config, profile["connection"])
-    changes = identity_changes(root, identity)
+    changes.update(migrated_sources(root, identity, changes))
+    residuals(root, changes, tracked)
+    ignore = safe_path(root, ".gitignore").read_bytes()
+    if b".rebrand_backup/" not in ignore.splitlines():
+        newline = b"\r\n" if b"\r\n" in ignore else b"\n"
+        changes[".gitignore"] = ignore + (b"" if ignore.endswith(b"\n") else newline) + b".rebrand_backup/" + newline
     if updated != config:
         changes[CONFIG] = updated.encode("utf-8")
         manifest = (root / "foxxdesk.toml").read_bytes().decode("utf-8")
@@ -116,56 +138,149 @@ def plan(root: Path) -> dict[str, bytes]:
         if count != 1:
             raise ValueError("foxxdesk.toml: expected one connection_sha256 field")
         changes["foxxdesk.toml"] = manifest.encode("utf-8")
+
+    from apply_foxxdesk_icon import generate
+
+    icon = "res/icon.png"
+    source = safe_path(root, icon).read_bytes()
+    if hashlib.sha256(source).hexdigest() == UPSTREAM_ICON_SHA256:
+        # An upstream overlay can replace the working copy of the kit's logo.
+        source = git(root, "show", f":{icon}")
+        changes[icon] = source
+    if hashlib.sha256(source).hexdigest() != profile["checks"]["icon_sha256"]:
+        raise ValueError(f"{icon}: unexpected source image, review the logo before regenerating icons")
+    icons = {}
+    report, stats, _ = generate(root, icon, True, (255, 255, 255), False, icons, source=source)
+    if stats["errors"]:
+        raise ValueError("\n".join(line for line in report if "ERRO" in line))
+    # Only the tracked platform icons belong to the rebrand. The standalone
+    # generator also exports optional artwork ignored by Git.
+    changes.update((path, data) for path, data in icons.items() if path in tracked)
+    # Only remove unused exports when the generator reproduced their exact bytes.
+    for path in ("res/FoxxDesk.png", "res/FoxxDesk.svg", "res/foxxdesk-banner.svg"):
+        if path not in tracked and path not in icons and safe_path(root, path).is_file():
+            changes.removals[path] = "unused reproducible icon export"
+    validate_plan(root, identity, changes, tracked)
+    return changes
+
+
+def validate_plan(root: Path, identity: dict, changes: Plan, tracked: set[str]) -> None:
     errors = source_errors(root, identity, changes)
     workflows = root / ".github/workflows"
     for workflow in sorted(workflows.glob("*.yml")):
-        for called in re.findall(r"uses: \./\.github/workflows/(\S+)", workflow.read_text(encoding="utf-8")):
+        path = workflow.relative_to(root).as_posix()
+        data = changes[path] if path in changes else workflow.read_bytes()
+        for called in re.findall(r"uses: \./\.github/workflows/(\S+)", data.decode("utf-8")):
             if not (workflows / called).is_file():
                 errors.append(f"{workflow.name}: missing workflow {called}")
     if errors:
         raise ValueError("\n".join(errors))
 
-    from apply_foxxdesk_icon import generate
-
-    icon = "res/icon.png"
-    if hashlib.sha256((root / icon).read_bytes()).hexdigest() != profile["checks"]["icon_sha256"]:
-        raise ValueError(f"{icon}: unexpected source image, review the logo before regenerating icons")
-    icons = {}
-    report, stats, _ = generate(root, icon, True, (255, 255, 255), False, icons)
-    if stats["errors"]:
-        raise ValueError("\n".join(line for line in report if "ERRO" in line))
-    # Only the tracked platform icons belong to the rebrand. The standalone
-    # generator also exports optional artwork ignored by Git.
-    tracked = set(git(root, "ls-files", "-z").decode().split("\0"))
-    changes.update((path, data) for path, data in icons.items() if path in tracked)
     tracked.add(CONFIG)  # Checked against the submodule index above.
     for path in changes:
-        file = root / path
-        if path not in tracked or not file.is_file() or file.resolve() != file:
+        file = safe_path(root, path)
+        if path in changes.renames:
+            if file.exists():
+                raise ValueError(f"{path}: rename destination already exists")
+        elif path in changes.originals and path not in tracked and file.is_file():
+            # A validated duplicate can contribute local edits before its first git add.
+            changes.untracked_updates.add(path)
+        elif path not in tracked or not file.is_file():
             raise ValueError(f"{path}: untracked, missing or redirected file, review the upstream layout")
-    return changes
+
+    check_references(root, changes, tracked)
+    safe_path(root, BACKUPS)
+    for path in set(changes) | set(changes.removals) | set(changes.renames.values()):
+        changes.originals[path] = fingerprint(safe_path(root, path))
+
+
+def restore_directory(path, stat):
+    path.mkdir()
+    path.chmod(stat.st_mode)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
 
 
 def apply_changes(root: Path, changes: dict[str, bytes]) -> None:
-    if not changes:
+    if not isinstance(changes, Plan):
+        changes = Plan(changes)
+    if not changes and not changes.removals and not changes.directories:
         return
+    for path, before in changes.originals.items():
+        if fingerprint(safe_path(root, path)) != before:
+            raise ValueError(f"{path}: changed after planning")
+    protect = set(changes.removals) | set(changes.renames.values()) | changes.untracked_updates
+    if protect:
+        backups = safe_path(root, BACKUPS)
+        backups.mkdir(mode=0o700, exist_ok=True)
+        changes.backup = Path(mkdtemp(dir=backups))
+        for path in sorted(protect):
+            source = safe_path(root, path)
+            backup = changes.backup / path
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, backup)
+            if backup.read_bytes() != source.read_bytes():
+                raise ValueError(f"{path}: backup verification failed")
+
     with TemporaryDirectory(dir=root) as directory, ExitStack() as rollback:
         staged = []
         for index, (path, data) in enumerate(changes.items()):
-            target = root / path
+            target = safe_path(root, path)
+            original = safe_path(root, changes.renames.get(path, path))
             backup = Path(directory) / f"{index}.old"
             pending = Path(directory) / f"{index}.new"
-            shutil.copy2(target, backup)
+            shutil.copy2(original, backup)
             with pending.open("wb") as output:
                 output.write(data)
                 output.flush()
                 os.fsync(output.fileno())
-            shutil.copymode(target, pending)
+            shutil.copymode(original, pending)
             staged.append((target, backup, pending))
+        for new, old in changes.renames.items():
+            source, target = safe_path(root, old), safe_path(root, new)
+            if target.exists():
+                raise ValueError(f"{new}: rename target appeared")
+            for parent in reversed(target.parents):
+                if parent == root or root not in parent.parents or parent.exists():
+                    continue
+                parent.mkdir()
+                rollback.callback(parent.rmdir)
+            os.replace(source, target)
+            rollback.callback(os.replace, target, source)
         for target, backup, pending in staged:
+            safe_path(root, target.relative_to(root))
             os.replace(pending, target)
             rollback.callback(os.replace, backup, target)
+        for index, path in enumerate(changes.removals):
+            source = safe_path(root, path)
+            pending = Path(directory) / f"{index}.removed"
+            os.replace(source, pending)
+            rollback.callback(os.replace, pending, source)
+        for path in changes.directories:
+            folder = safe_path(root, path)
+            stat = folder.stat()
+            folder.rmdir()
+            rollback.callback(restore_directory, folder, stat)
         rollback.pop_all()
+
+
+def report(changes, applied):
+    for path in changes:
+        if path in changes.renames:
+            print("Renamed" if applied else "Would rename", changes.renames[path], "->", path)
+        else:
+            print("Updated" if applied else "Would update", path)
+    for path, reason in changes.removals.items():
+        print("Removed" if applied else "Would remove", path, f"({reason})")
+    for path in changes.directories:
+        print("Removed empty directory" if applied else "Would remove empty directory", path)
+    if changes.backup:
+        print("Verified backups", changes.backup)
+    print("Preserved for compatibility: ffi.kt (ffi.FFI), librustdesk, hbb_common, "
+          "RustDeskPrinterDriver, rustdesk.json (macOS notarization), res/rustdesk-banner.svg")
+    print(f"FoxxDesk checks passed. {len(changes) - len(changes.renames)} file(s) "
+          f"{'updated' if applied else 'planned'}, 0 created outside renames, "
+          f"{len(changes.renames)} rename(s), {len(changes.removals)} removal(s), "
+          f"{len(changes.directories)} empty directory removal(s).")
 
 
 def main() -> int:
@@ -178,9 +293,7 @@ def main() -> int:
         changes = plan(ROOT)
         if args.in_place:
             apply_changes(ROOT, changes)
-        for path in changes:
-            print("Updated" if args.in_place else "Would update", path)
-        print(f"FoxxDesk checks passed. {len(changes)} file(s) {'updated' if args.in_place else 'planned'}.")
+        report(changes, args.in_place)
     except (OSError, KeyError, ValueError, ImportError, subprocess.CalledProcessError) as error:
         print(f"Rebrand stopped: {error}", file=sys.stderr)
         return 1

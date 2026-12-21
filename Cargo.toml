@@ -1,7 +1,7 @@
 [package]
 name = "foxxdesk"
 version = "1.5.5"
-authors = ["rustdesk <info@rustdesk.com>", "FoxxDesk / MGN"]
+authors = ["rustdesk <info@rustdesk.com>"]
 edition = "2021"
 build= "build.rs"
 description = "FoxxDesk remote desktop and support client"
@@ -261,12 +261,12 @@ webrtc-util = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d
 webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d30e6e62e4c1a96cee38fdc11f79ef63" }
 
 [package.metadata.winres]
+InternalName = "foxxdesk"
 CompanyName = "MGN Systems"
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved. Copyright © 2026 MGN Systems. All rights reserved."
+LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
 ProductName = "FoxxDesk"
 FileDescription = "FoxxDesk Remote Desktop"
 OriginalFilename = "foxxdesk.exe"
-InternalName = "foxxdesk"
 
 [target.'cfg(target_os="windows")'.build-dependencies]
 winres = "0.1"

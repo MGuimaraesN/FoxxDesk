@@ -1,21 +1,21 @@
-# Contribuzione a FoxxDesk
+# Contribuzione a RustDesk
 
-FoxxDesk accoglie con favore il contributo di tutti.
+RustDesk accoglie con favore il contributo di tutti.
 Ecco le linee guida se stai pensando di aiutarci.
 
 ## Contribuzione
 
-I contributi a FoxxDesk o alle sue dipendenze dovrebbero essere forniti sotto forma di richieste pull GitHub.
-Ogni richiesta pull verrà esaminata da un collaboratore principale (qualcuno con il permesso di applicare) ed è abilitato all'uso dell'albero principale o dare un feedback per le modifiche che sarebbero necessarie.
+I contributi a RustDesk o alle sue dipendenze dovrebbero essere forniti sotto forma di richieste pull GitHub. 
+Ogni richiesta pull verrà esaminata da un collaboratore principale (qualcuno con il permesso di applicare) ed è abilitato all'uso dell'albero principale o dare un feedback per le modifiche che sarebbero necessarie. 
 Tutti i contributi dovrebbero seguire questo formato, anche quelli dei contributori principali.
 
 Se desideri lavorare su un problema, rivendicalo prima commentando
-il problema di GitHub su cui vuoi lavorare.
+il problema di GitHub su cui vuoi lavorare. 
 Questo per evitare duplicati sforzi dei contributori sullo stesso problema.
 
 ## Elenco di controllo delle richieste pull
 
-- Branch del master branch e, se necessario, rebase al master attuale branch prima di inviare la richiesta pull.
+- Branch del master branch e, se necessario, rebase al master attuale branch prima di inviare la richiesta pull. 
   Se l'unione non è in mod pulito con il master ti potrebbe essere chiesto di effettuare il rebase delle modifiche.
 
 - Le modifiche dovrebbero essere le più piccole possibile, assicurando al tempo stesso che ogni modifica sia corretta in modo indipendente (ovvero, ogni modifica dovrebbe essere compilabile e superare i test).
@@ -34,4 +34,4 @@ https://github.com/rustdesk/rustdesk/blob/master/docs/CODE_OF_CONDUCT.md
 
 ## Comunicazioni
 
-I contributori di FoxxDesk frequentano [Discord](https://discord.gg/nDceKgxnkV).
+I contributori di RustDesk frequentano [Discord](https://discord.gg/nDceKgxnkV).

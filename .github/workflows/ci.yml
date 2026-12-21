@@ -16,7 +16,6 @@ on:
   push:
     branches:
       - master
-      - main
     paths-ignore:
       - ".github/**"
       - "docs/**"
@@ -179,8 +178,8 @@ jobs:
 
     - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
       with:
-        # PRs restore the default branch's entry; letting each PR save its own ~2 GB evicts the other caches.
-        save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        # PRs restore master's entry; letting each PR save its own ~2 GB evicts the other caches.
+        save-if: ${{ github.ref == 'refs/heads/master' }}
 
     - name: Build
       env:

@@ -17,14 +17,12 @@ cert.pfx
 *png
 *svg
 *jpg
-!/docs/screenshots/*.png
-!/docs/upstream/rustdesk-android/**/*.png
 sciter.dll
 **pdb
 src/bridge_generated.rs
 src/bridge_generated.io.rs
 *deb
-/foxxdesk
+rustdesk
 *.cache
 # appimage
 appimage/AppDir
@@ -63,11 +61,4 @@ flutter/web/
 # Local git worktrees
 .worktrees/
 flutter/*.sh
-
-# FoxxDesk temporary files
 .rebrand_backup/
-/rustdesk-*.zip
-.icon_asset_backup/
-rebrand_report.md
-icon_assets_report.md
-rebrand_v*.log

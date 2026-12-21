@@ -101,7 +101,7 @@ def make_parser():
 
 # Files a custom client replaces. Kept in their own cabinet by --template so that
 # rebranding rebuilds a few hundred KB instead of recompressing the whole payload.
-# The app executable is handled separately: it has its own component in FoxxDesk.wxs.
+# The app executable is handled separately: it has its own component in RustDesk.wxs.
 #
 # A template has to ship a placeholder for each of these so there is a File row to
 # patch, but the branding assets are optional for a customer and a stock build has
