@@ -747,5 +747,3 @@ extension WindowsTargetExt on int {
 }
 
 const kCheckSoftwareUpdateFinish = 'check_software_update_finish';
-const kFoxxDeskPrivacyUrl = 'https://desk.foxxs.site/privacy/';
-const kFoxxDeskReleasesUrl = 'https://github.com/MGuimaraesN/FoxxDesk/releases';

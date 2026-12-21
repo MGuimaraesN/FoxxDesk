@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "کد احراز هویت دومرحله‌ای باید 6 رقم باشد."),
         ("Multiple Windows sessions found", "چندین نشست ویندوز پیدا شد"),
         ("Please select the session you want to connect to", "لطفاً نشستی را که می‌خواهید به آن متصل شوید انتخاب کنید"),
-        ("powered_by_me", "Powered by FoxxDesk"),
+        ("powered_by_me", "Powered by RustDesk"),
         ("outgoing_only_desk_tip", "این یک نسخه سفارشی‌شده است.\nشما می‌توانید به دستگاه‌های دیگر متصل شوید، اما دستگاه‌های دیگر نمی‌توانند به دستگاه شما متصل شوند"),
         ("preset_password_warning", "این نسخه سفارشی‌شده با رمز عبور از پیش تعیین‌شده ارائه می‌شود. هر کسی که این رمز عبور را بداند می‌تواند کنترل کامل دستگاه شما را به دست آورد. اگر انتظار این را نداشتید، بلافاصله نرم‌افزار را حذف کنید."),
         ("Security Alert", "هشدار امنیتی"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "فعال‌سازی ورودی Unicode"),
         ("unicode-input-tip", "متن Unicode ارسال‌شده توسط ابزارهایی مانند KeePassXC Auto-Type را دریافت می‌کند. به منبع ورودی 1 نیاز دارد."),
         ("Remote terminal access requires an active desktop session", "دسترسی از راه دور به ترمینال به یک نشست فعال دسکتاپ نیاز دارد"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

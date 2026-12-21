@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "2FA kôd mora imati 6 znamenki."),
         ("Multiple Windows sessions found", "Pronađeno je više Windows sesija"),
         ("Please select the session you want to connect to", "Odaberite sesiju kojoj se želite pridružiti"),
-        ("powered_by_me", "Pokreće FoxxDesk"),
+        ("powered_by_me", "Pokreće RustDesk"),
         ("outgoing_only_desk_tip", "Ovo je prilagođeno izdanje.\nMožete se povezati s drugim uređajima, ali se drugi uređaji ne mogu povezati s vašim uređajem."),
         ("preset_password_warning", "Ovo modificirano izdanje dolazi s unaprijed postavljenom lozinkom. Svatko tko zna ovu lozinku može dobiti potpunu kontrolu nad vašim uređajem. Ako to niste očekivali, odmah deinstalirajte softver."),
         ("Security Alert", "Sigurnosno upozorenje"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Omogući Unicode unos"),
         ("unicode-input-tip", "Hvatanje Unicode teksta koji šalju alati poput KeePassXC Auto-Type. Potreban je izvor unosa 1."),
         ("Remote terminal access requires an active desktop session", "Za udaljeni pristup terminalu potrebna je aktivna sesija radne površine"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

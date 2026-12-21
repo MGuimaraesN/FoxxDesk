@@ -491,7 +491,7 @@ class ServerInfo extends StatelessWidget {
         return Row(children: [
           SizedBox(width: 20, height: 20, child: CircularProgressIndicator())
               .marginOnly(left: 4, right: iconMarginRight),
-          Expanded(child: Text(translate('Connecting...')))
+          Expanded(child: Text(translate('connecting_status')))
         ]);
       } else {
         return Row(children: [
