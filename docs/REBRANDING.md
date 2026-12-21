@@ -4,9 +4,9 @@ O script aceita fontes originais compatíveis do RustDesk e árvores com persona
 
 ## Preparar uma base original
 
-Use um checkout Git com Python 3.11 ou superior, Pillow e o kit do fork. O kit inclui `scripts/` com [as regras de limpeza](../scripts/foxxdesk_cleanup.py) e os dois arquivos de edições, [foxxdesk.toml](../foxxdesk.toml), o ícone `res/icon.png` do perfil, `.github/scripts/sign-windows.ps1` e os workflows [de compilação](../.github/workflows/foxxdesk-build.yml) e [de publicação](../.github/workflows/foxxdesk-publish.yml). Inicialize o fork de `libs/hbb_common` na revisão registrada no índice. O script confere o gitlink, os dados de conexão e as portas.
+Use um checkout Git com Python 3.11 ou superior, Pillow e o kit do fork. O kit inclui `scripts/` com [as regras de limpeza](../scripts/foxxdesk_cleanup.py) e os dois arquivos de edições, [foxxdesk.toml](../foxxdesk.toml), `.github/scripts/sign-windows.ps1` e os workflows [de compilação](../.github/workflows/foxxdesk-build.yml) e [de publicação](../.github/workflows/foxxdesk-publish.yml). Inicialize o fork de `libs/hbb_common` na revisão registrada no índice. O script confere o gitlink, os dados de conexão e as portas.
 
-O kit pode acompanhar os arquivos originais do RustDesk, uma árvore parcialmente personalizada ou um checkout do FoxxDesk. Mantenha os arquivos que serão editados sob controle de versão. O script pode recuperar o ícone FoxxDesk do índice se a versão original conhecida do RustDesk 1.5.5 reaparecer no diretório de trabalho. O hash da imagem recuperada precisa coincidir com o perfil.
+O kit pode acompanhar os arquivos originais do RustDesk, uma árvore parcialmente personalizada ou um checkout do FoxxDesk. Mantenha os arquivos que serão editados sob controle de versão. Inclua `scripts/assets/` ao copiar o kit. A regra `*png` do RustDesk pode ocultar a logo nova no Git. Confira se `scripts/assets/foxxdesk.png` será versionado junto com o kit.
 
 ## Verificar ou aplicar a identidade
 
@@ -23,6 +23,18 @@ python3 scripts/apply_foxxdesk_rebrand.py --dry-run
 A prévia mostra as edições, os novos nomes, as remoções e os caminhos preservados. O script calcula o resultado em memória e verifica o conjunto antes de gravar. A segunda aplicação deve indicar zero operações. Ele não altera o índice Git. Revise os pares de caminhos no `git status` e inclua os destinos novos no índice ao preparar o commit. O verificador Android com `--require-tracked` exige essa etapa.
 
 O perfil define os valores de reserva do Gradle. Os demais manifestos de versão precisam estar de acordo com o perfil. A transformação preserva os créditos originais, o nome da biblioteca Rust, as chaves de tradução e os identificadores técnicos. Ela aplica a marca em `powered_by_me` e acrescenta a chave de aviso de instalação onde estiver ausente. A página de download usa as releases do fork. O bloqueio das atualizações oficiais cobre a consulta em segundo plano e os pontos de entrada do atualizador.
+
+## Logo e ícones
+
+A fonte oficial é [scripts/assets/foxxdesk.png](../scripts/assets/foxxdesk.png), um PNG RGBA de 1024 × 1024 pixels. Os dois scripts conferem `[checks].icon_sha256` do perfil antes de gerar os ícones. Se a fonte faltar ou a soma divergir, restaure o arquivo homologado do fork. Não ajuste a soma para aceitar a imagem encontrada em `res/icon.png`.
+
+O rebrand copia os bytes da fonte para `res/icon.png` e gera os demais ícones a partir da mesma imagem. A restauração funciona inclusive quando o índice Git já contém a logo do RustDesk. Arquivos corretos permanecem intactos. Para cada destino diferente, o script compara o caminho e o SHA-256 com [os ícones originais do RustDesk 1.5.5](../scripts/assets/rustdesk-icons.sha256). Uma imagem desconhecida interrompe a operação antes da gravação e o erro indica o caminho para revisão.
+
+Se uma nova versão oficial mudar um ícone, confira a imagem e calcule a soma a partir da referência oficial verificada, por exemplo com `git show "$new:res/icon.png" | sha256sum` após a etapa de integração abaixo. Atualize somente a entrada correspondente no manifesto de ícones do RustDesk. A soma da logo FoxxDesk permanece a mesma.
+
+Para conferir também as exportações opcionais, execute `python3 scripts/apply_foxxdesk_icon.py --dry-run`. A prévia imprime o relatório no terminal sem gravar arquivos. Se a geração falhar, corrija a causa e repita a prévia. A limpeza automática preserva a fonte e o manifesto em `scripts/assets/`.
+
+O gerador independente com `--apply` salva `icon_assets_report.md`. Se o rebrand apontar esse relatório como referência ativa a uma exportação opcional, guarde o relatório fora do checkout e repita a prévia.
 
 ## Limpeza automática
 

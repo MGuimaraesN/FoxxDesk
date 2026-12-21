@@ -1,14 +1,16 @@
 import base64
+import hashlib
 import os
 import re
 import shutil
 import tomllib
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from apply_foxxdesk_rebrand import Plan, apply_changes, check_submodule, connection_config, connection_digest
+from apply_foxxdesk_rebrand import Plan, apply_changes, check_submodule, connection_config, connection_digest, plan
 from foxxdesk_cleanup import RENAMES, merge_lines, migrated_sources
 from foxxdesk_identity import (
     ROOT, SUBMODULE, git, identity_changes, identity_rules, product_changes, read_profile, source_errors,
@@ -69,6 +71,57 @@ class Rebrand(unittest.TestCase):
         (self.root / SUBMODULE / "src").mkdir(parents=True)
         for path in ("Cargo.toml", "src/config.rs"):
             shutil.copyfile(ROOT / SUBMODULE / path, self.root / SUBMODULE / path)
+
+    def test_approved_logo_matches_profile(self):
+        source = (ROOT / "scripts/assets/foxxdesk.png").read_bytes()
+        self.assertEqual(hashlib.sha256(source).hexdigest(), self.profile["checks"]["icon_sha256"])
+
+    @unittest.skipUnless(find_spec("PIL"), "requires Pillow from rebrand_requirements.txt")
+    def test_rebrand_restores_only_upstream_icons_and_recovers_after_generation_failure(self):
+        self.copy_sources()
+        assets = self.root / "scripts/assets"
+        shutil.copytree(ROOT / "scripts/assets", assets, dirs_exist_ok=True)
+        source = assets / "foxxdesk.png"
+        approved = source.read_bytes()
+        icon = self.root / "res/icon.png"
+        upstream = b"upstream icon"
+        icon.write_bytes(upstream)
+        (assets / "rustdesk-icons.sha256").write_text(f"{hashlib.sha256(upstream).hexdigest()}  res/icon.png\n")
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-f", ".")
+        config = (self.root / SUBMODULE / "src/config.rs").read_text()
+        with patch("apply_foxxdesk_rebrand.check_submodule", return_value=config):
+            with patch("apply_foxxdesk_icon.icns_bytes", side_effect=OSError("render failed")):
+                with self.assertRaisesRegex(ValueError, "render failed"):
+                    plan(self.root)
+            self.assertEqual(icon.read_bytes(), upstream)
+            changes = plan(self.root)
+            self.assertEqual(icon.read_bytes(), upstream)
+            self.assertEqual(changes["res/icon.png"], approved)
+            apply_changes(self.root, changes)
+            self.assertEqual(icon.read_bytes(), approved)
+            self.assertEqual(source.read_bytes(), approved)
+            second = plan(self.root)
+            self.assertFalse(second or second.renames or second.removals or second.directories)
+            (self.root / "res/32x32.png").write_bytes(b"local artwork")
+            with self.assertRaisesRegex(ValueError, "res/32x32.png"):
+                plan(self.root)
+
+    @unittest.skipUnless(find_spec("PIL"), "requires Pillow from rebrand_requirements.txt")
+    def test_missing_or_corrupt_source_never_falls_back_to_destination(self):
+        from apply_foxxdesk_icon import generate
+
+        shutil.copyfile(ROOT / "foxxdesk.toml", self.root / "foxxdesk.toml")
+        source = "scripts/assets/foxxdesk.png"
+        icon = self.root / "res/icon.png"
+        shutil.copyfile(ROOT / source, icon)
+        for data in (None, b"corrupt"):
+            if data is not None:
+                (self.root / source).parent.mkdir(parents=True)
+                (self.root / source).write_bytes(data)
+            with self.assertRaisesRegex((FileNotFoundError, ValueError), "foxxdesk.png"):
+                generate(self.root, source, False, (255, 255, 255), False)
+            self.assertEqual(icon.read_bytes(), (ROOT / source).read_bytes())
 
     def test_plan_transforms_unbranded_sources_before_validation(self):
         self.copy_sources()

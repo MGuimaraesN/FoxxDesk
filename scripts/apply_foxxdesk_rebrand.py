@@ -21,7 +21,6 @@ from foxxdesk_identity import ROOT, SUBMODULE, git, read_profile, source_errors
 
 
 CONFIG = (SUBMODULE / "src/config.rs").as_posix()
-UPSTREAM_ICON_SHA256 = "9dc3ea42b25890c70a1b31d37e89c39a02a4f2bbc1a7d80cbbf6859a40bb4973"
 CONNECTION_KEYS = {
     "id_server": "custom-rendezvous-server",
     "relay_server": "relay-server",
@@ -139,25 +138,18 @@ def plan(root: Path) -> Plan:
             raise ValueError("foxxdesk.toml: expected one connection_sha256 field")
         changes["foxxdesk.toml"] = manifest.encode("utf-8")
 
-    from apply_foxxdesk_icon import generate
+    from apply_foxxdesk_icon import ICON, OPTIONAL_EXPORTS, SOURCE, generate
 
-    icon = "res/icon.png"
-    source = safe_path(root, icon).read_bytes()
-    if hashlib.sha256(source).hexdigest() == UPSTREAM_ICON_SHA256:
-        # An upstream overlay can replace the working copy of the kit's logo.
-        source = git(root, "show", f":{icon}")
-        changes[icon] = source
-    if hashlib.sha256(source).hexdigest() != profile["checks"]["icon_sha256"]:
-        raise ValueError(f"{icon}: unexpected source image, review the logo before regenerating icons")
+    if ICON not in tracked or not safe_path(root, ICON).is_file():
+        raise ValueError(f"{ICON}: untracked or missing icon destination")
+    changes.originals[SOURCE] = fingerprint(safe_path(root, SOURCE))
     icons = {}
-    report, stats, _ = generate(root, icon, True, (255, 255, 255), False, icons, source=source)
-    if stats["errors"]:
-        raise ValueError("\n".join(line for line in report if "ERRO" in line))
+    generate(root, SOURCE, True, (255, 255, 255), False, icons, tracked=tracked)
     # Only the tracked platform icons belong to the rebrand. The standalone
     # generator also exports optional artwork ignored by Git.
     changes.update((path, data) for path, data in icons.items() if path in tracked)
     # Only remove unused exports when the generator reproduced their exact bytes.
-    for path in ("res/FoxxDesk.png", "res/FoxxDesk.svg", "res/foxxdesk-banner.svg"):
+    for path in OPTIONAL_EXPORTS:
         if path not in tracked and path not in icons and safe_path(root, path).is_file():
             changes.removals[path] = "unused reproducible icon export"
     validate_plan(root, identity, changes, tracked)

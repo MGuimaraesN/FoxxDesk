@@ -88,7 +88,9 @@ async fn unavailable_host_clears_local_trust_before_removal() {
     config::refresh_from_server().await.unwrap();
     let imported: Config2 = hbb_common::config::load_path(Config2::file());
     assert_eq!(Config::get(), settings);
-    assert_eq!(imported.options, options);
+    // Effective options include the fork's defaults, which are omitted on disk.
+    assert_eq!(imported.options, previous.options);
+    assert_eq!(Config::get_options(), options);
     assert!(configuration::devices().await.is_empty());
     previous.sync_trusted_devices().unwrap();
     config::sync_config(settings, imported).unwrap();

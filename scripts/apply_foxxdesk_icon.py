@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate all FoxxDesk app/logo image assets from a single source: res/icon.png.
+Generate all FoxxDesk app/logo image assets from scripts/assets/foxxdesk.png.
 
 v3 scope:
 - Root res PNG/SVG/ICO assets.
@@ -14,7 +14,7 @@ v3 scope:
 Explicit exclusions:
 - res/logo-header.svg
 - res/design.svg
-- res/icon.png, because it is the source image.
+- scripts/assets/foxxdesk.png, the approved source image.
 
 Notes:
 - SVG files are SVG wrappers with embedded base64 PNG. They preserve the original dimensions/viewBox,
@@ -28,13 +28,24 @@ from __future__ import annotations
 import argparse
 import base64
 import datetime as dt
+import hashlib
 import io
 import json
 import shutil
+import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from PIL import Image, ImageOps
+
+sys.dont_write_bytecode = True
+
+from foxxdesk_cleanup import safe_path
+from foxxdesk_identity import read_profile
+
+SOURCE = "scripts/assets/foxxdesk.png"
+ICON = "res/icon.png"
+OPTIONAL_EXPORTS = ("res/FoxxDesk.png", "res/FoxxDesk.svg", "res/foxxdesk-banner.svg")
 
 SCRIPT_VERSION = "icon-assets-v3-all-system-logos-2026-07-01"
 
@@ -46,7 +57,7 @@ except AttributeError:  # Pillow < 9
 EXCLUDED = {
     "res/logo-header.svg",
     "res/design.svg",
-    "res/icon.png",
+    SOURCE,
 }
 
 ROOT_PNG_ASSETS = [
@@ -138,9 +149,9 @@ EXPECTED_CONTENTS_JSON_PATH = "flutter/ios/Runner/Assets.xcassets/AppIcon.appico
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Generate all system logo assets from res/icon.png")
+    parser = argparse.ArgumentParser(description=f"Generate all system logo assets from {SOURCE}")
     parser.add_argument("--target", default=".", help="Project root. Default: current directory")
-    parser.add_argument("--source", default="res/icon.png", help="Source image relative to target. Default: res/icon.png")
+    parser.add_argument("--source", default=SOURCE, help=f"Approved source image relative to target. Default: {SOURCE}")
     parser.add_argument("--ios-background", default="#FFFFFF", help="Background used when flattening iOS/RGB icons. Default: #FFFFFF")
     parser.add_argument("--update-ios-contents", action="store_true", help="Also normalize iOS AppIcon Contents.json")
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -325,19 +336,22 @@ def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_ro
         report.append(f"- excluido por regra: `{rel}`")
         return "skipped"
 
-    path = root / rel
+    path = safe_path(root, rel)
     existed = path.exists()
     current = path.read_bytes() if existed else None
 
+    if current is not None and rel.endswith(".svg") and rel not in OPTIONAL_EXPORTS:
+        current = current.replace(b"\r\n", b"\n")
     if current == data:
         report.append(f"- ja atualizado: `{rel}`")
         return "unchanged"
 
-    if dry_run:
+    if dry_run or changes is not None:
         if changes is not None:
             changes[rel] = data
-        action = "sera atualizado" if existed else "sera criado"
-        report.append(f"- {action}: `{rel}`")
+        if dry_run:
+            action = "sera atualizado" if existed else "sera criado"
+            report.append(f"- {action}: `{rel}`")
         return "planned"
 
     if existed:
@@ -353,19 +367,42 @@ def write_if_changed(root: Path, rel: str, data: bytes, dry_run: bool, backup_ro
     return "written"
 
 
-def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int, int], update_ios_contents: bool,
-             changes: dict[str, bytes] | None = None, *, source: bytes | None = None) -> tuple[list[str], dict[str, int], Path]:
-    src_path = root / source_rel
-    if not src_path.exists():
-        raise FileNotFoundError(f"Arquivo fonte nao encontrado: {src_path}")
+def validate_destinations(root: Path, paths: Iterable[str]) -> None:
+    manifest = safe_path(root, "scripts/assets/rustdesk-icons.sha256")
+    upstream = {}
+    for line in manifest.read_text(encoding="utf-8").splitlines():
+        digest, path = line.split(maxsplit=1)
+        upstream[path] = digest
+    for rel in paths:
+        path = safe_path(root, rel)
+        if not path.exists() or rel == EXPECTED_CONTENTS_JSON_PATH:
+            continue
+        data = path.read_bytes()
+        if rel.endswith(".svg"):
+            data = data.replace(b"\r\n", b"\n")
+        if hashlib.sha256(data).hexdigest() != upstream.get(rel):
+            raise ValueError(f"{rel}: unknown icon customization, review before overwriting")
 
+
+def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int, int], update_ios_contents: bool,
+             changes: dict[str, bytes] | None = None, *, tracked: set[str] | None = None) -> tuple[list[str], dict[str, int], Path]:
+    source = safe_path(root, SOURCE).read_bytes()
+    if hashlib.sha256(source).hexdigest() != read_profile(root)[1]["checks"]["icon_sha256"]:
+        raise ValueError(f"{SOURCE}: unexpected source image, review the logo before regenerating icons")
+    if source_rel != SOURCE and safe_path(root, source_rel).read_bytes() != source:
+        raise ValueError(f"{source_rel}: expected an exact copy of {SOURCE}")
+
+    if not dry_run or changes is None:
+        changes = {}
     timestamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     backup_root = root / ".icon_asset_backup" / timestamp
     report: list[str] = []
     stats = {"planned": 0, "written": 0, "unchanged": 0, "skipped": 0, "errors": 0}
 
-    with Image.open(src_path if source is None else io.BytesIO(source)) as im:
+    with Image.open(io.BytesIO(source)) as im:
         src = ensure_rgba(im)
+        status = write_if_changed(root, ICON, source, dry_run, backup_root, report, changes)
+        stats[status] += 1
 
         for item in ALL_IMAGE_ASSETS:
             try:
@@ -412,6 +449,14 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
                 report.append(f"- ERRO JSON `{EXPECTED_CONTENTS_JSON_PATH}`: {exc}")
                 stats["errors"] += 1
 
+    if stats["errors"]:
+        raise ValueError("\n".join(line for line in report if "ERRO" in line))
+    validate_destinations(root, changes.keys() & tracked if dry_run and tracked is not None else changes)
+    if not dry_run:
+        for rel, data in changes.items():
+            status = write_if_changed(root, rel, data, False, backup_root, report)
+            stats[status] += 1
+        stats["planned"] = 0
     return report, stats, backup_root
 
 
@@ -425,12 +470,15 @@ def main() -> None:
         confirm()
 
     ios_bg = hex_to_rgb(args.ios_background)
-    report, stats, backup_root = generate(root, args.source, args.dry_run, ios_bg, args.update_ios_contents)
+    try:
+        report, stats, backup_root = generate(root, args.source, args.dry_run, ios_bg, args.update_ios_contents)
+    except (OSError, KeyError, ValueError) as error:
+        raise SystemExit(f"Icon generation stopped: {error}") from error
     mode = "dry-run" if args.dry_run else "apply"
     changed = stats["planned"] if args.dry_run else stats["written"]
     report_path = root / "icon_assets_report.md"
 
-    total_manifest = len(ALL_IMAGE_ASSETS) + len(SVG_ASSETS) + len(ICO_ASSETS) + len(ICNS_ASSETS) + (1 if args.update_ios_contents else 0)
+    total_manifest = 1 + len(ALL_IMAGE_ASSETS) + len(SVG_ASSETS) + len(ICO_ASSETS) + len(ICNS_ASSETS) + (1 if args.update_ios_contents else 0)
     lines = [
         "# Relatorio de geracao de assets",
         "",
@@ -443,10 +491,10 @@ def main() -> None:
         "",
         "## Regras",
         "",
-        "- Fonte unica: `res/icon.png`.",
+        f"- Fonte unica: `{args.source}`.",
         "- Nunca altera `res/logo-header.svg`.",
         "- Nunca altera `res/design.svg`.",
-        "- Nunca altera `res/icon.png` porque ele e a fonte.",
+        f"- Copia a fonte sem recodificar para `{ICON}`.",
         "- SVGs sao wrappers com PNG embutido; nao sao vetores reais.",
         "- iOS AppIcon e gerado em RGB sem transparencia.",
         "- Android `ic_stat_logo.png` e gerado como branco + mascara alpha.",
@@ -462,6 +510,9 @@ def main() -> None:
         "",
     ]
     lines.extend(report)
+    if args.dry_run:
+        print("\n".join(lines))
+        return
     report_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     print(f"Modo: {mode} | arquivos alterados: {changed} | ja atualizados: {stats['unchanged']} | erros: {stats['errors']} | relatorio: {report_path}")
