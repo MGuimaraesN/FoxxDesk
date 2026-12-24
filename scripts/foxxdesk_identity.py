@@ -17,7 +17,10 @@ POWERED_BY = re.compile(r'^[ \t]*\("powered_by_me", "((?:[^"\\\n]|\\.)*)"\),', r
 def read_profile(root: Path = ROOT):
     with (root / "foxxdesk.toml").open("rb") as file:
         manifest = tomllib.load(file)
-    return manifest["identity"], manifest
+    printer = manifest.get("printer", {"mode": "original"})
+    if not isinstance(printer, dict) or printer.get("mode") not in ("original", "custom"):
+        raise ValueError("foxxdesk.toml: printer.mode must be original or custom")
+    return manifest["identity"] | {"printer_mode": printer["mode"]}, manifest
 
 
 def source_errors(root: Path, identity: dict, changes: dict[str, bytes] | None = None) -> list[str]:
@@ -75,7 +78,8 @@ def source_errors(root: Path, identity: dict, changes: dict[str, bytes] | None =
             if value not in text:
                 errors.append(f"{path}: missing {value}")
         if path == ".github/workflows/flutter-build.yml":
-            packages = re.findall(rf"^          name: {re.escape(slug)}-package-(.+)$", text, re.M)
+            groups = "(?:package-|experimental-(?=windows-flutter-))" if identity["printer_mode"] == "custom" else "package-"
+            packages = re.findall(rf"^          name: {re.escape(slug)}-{groups}(.+)$", text, re.M)
             if len(set(packages)) < 11 or len(set(packages)) != len(packages):
                 errors.append(f"{path}: missing or duplicate package uploads")
         if "mgnsystems.xyz" in text:
@@ -114,6 +118,7 @@ def identity_rules(identity: dict) -> dict[str, list[tuple[str, str, str]]]:
     """Match a specific field and accept only its upstream or FoxxDesk value."""
     name, slug = identity["name"], identity["slug"]
     android, apple = identity["android_id"], identity["apple_id"]
+    driver, other = ("FoxxDesk", "RustDesk") if identity["printer_mode"] == "custom" else ("RustDesk", "FoxxDesk")
     kotlin = "com.carriez.flutter_hbb"
     bundle = "com.carriez.rustdesk"
     package = (r'\A\[package\]\r?\nname = "([^"]+)"', "rustdesk", slug)
@@ -132,6 +137,14 @@ def identity_rules(identity: dict) -> dict[str, list[tuple[str, str, str]]]:
             (r'^OriginalFilename = "([^"]+)"', "rustdesk.exe", f"{slug}.exe"),
         ],
         "libs/portable/Cargo.lock": [packer],
+        "libs/remote_printer/src/lib.rs": [
+            (r'^const RD_DRIVER_INF_PATH: &str = "drivers/[^/]+/([^"]+)";', f"{other}PrinterDriver.inf", f"{driver}PrinterDriver.inf"),
+            (r'^    "([^"]+ v4 Printer Driver)"', f"{other} v4 Printer Driver", f"{driver} v4 Printer Driver"),
+        ],
+        "res/msi/CustomActions/RemotePrinter.cpp": [
+            (r'^    LPCWCH RD_DRIVER_INF_PATH = L"drivers\\\\\w+\\\\([^"]+)";', f"{other}PrinterDriver.inf", f"{driver}PrinterDriver.inf"),
+            (r'^    LPCWCH RD_PRINTER_DRIVER_NAME = L"([^"]+)";', f"{other} v4 Printer Driver", f"{driver} v4 Printer Driver"),
+        ],
         "flutter/android/app/build.gradle": [
             (r'^\s*namespace "([^"]+)"', kotlin, android),
             (r'^\s*applicationId "([^"]+)"', kotlin, android),
@@ -375,12 +388,13 @@ def apply_edits(text, path, edits):
     return text[1:]
 
 
-def platform_workflow(text):
+def platform_workflow(text, printer_mode):
     path = ".github/workflows/flutter-build.yml"
     text = re.sub(r"(?m)^          sha256sum \.\./\.\./SignOutput/rustdesk-\*\.msi$",
                   "          sha256sum ../../SignOutput/foxxdesk-*.msi", text, count=1)
     sections = re.split(r"(?m)(?=^  [\w-]+:$|^env:$)", text)
     edits = read_edits("foxxdesk_workflow.patch")
+    custom = edits.pop("custom-printer")
     seen = set()
     for i, section in enumerate(sections):
         name = section.split(":", 1)[0].strip() if i else "workflow"
@@ -389,8 +403,14 @@ def platform_workflow(text):
         seen.add(name)
         if name in edits:
             rules = edits.pop(name)
+            windows = name == "build-for-windows-flutter"
+            # Undo only the exact experimental hunks before matching upstream edits.
+            if windows and "python scripts/foxxdesk_printer.py custom" in section:
+                section = apply_edits(section, path, [(new, old) for old, new in reversed(custom)])
             section = re.sub(r"(?m)^(          name: )rustdesk-package-", r"\1foxxdesk-package-", section)
             sections[i] = apply_edits(section, f"{path}: {name}", rules)
+            if windows and printer_mode == "custom":
+                sections[i] = apply_edits(sections[i], path, custom)
     if edits:
         raise ValueError(f"{path}: missing sections {', '.join(edits)}")
     return "".join(sections)
@@ -516,10 +536,26 @@ def product_changes(root: Path, identity: dict, sources=None) -> dict[str, bytes
     for option in ("--tray", "--server"):
         edit("res/foxxdesk.service", str.replace, f'#ExecStop=pkill -f "rustdesk {option}"',
              f'#ExecStop=pkill -f "foxxdesk {option}"', 1)
-    edit(".github/workflows/flutter-build.yml", platform_workflow)
+    # Accept the previous fork's mixed paths as well as the upstream patch inputs.
+    workflow = ".github/workflows/flutter-build.yml"
+    edit(workflow, str.replace, "./foxxdesk/drivers/RustDeskPrinterDriver", "./foxxdesk/drivers/FoxxDeskPrinterDriver", 1)
+    for path in (workflow, ".github/workflows/playground.yml"):
+        edit(path, lambda text: re.sub(
+            r'(?m)^( +rcodesign notary-submit --api-key-path "?\${{ github.workspace }}/)rustdesk\.json(?="? +--staple foxxdesk-)',
+            r'\1foxxdesk.json', text, count=1))
+    edit(workflow, platform_workflow, identity["printer_mode"])
+    driver = "FoxxDesk" if identity["printer_mode"] == "custom" else "RustDesk"
+    label = "Install FoxxDesk Printer"
+    experimental = label + " (experimental, not certified)"
+    language = "res/msi/Package/Language/Package.en-us.wxl"
+    selected, previous = (experimental, label) if identity["printer_mode"] == "custom" else (label, experimental)
+    edit(language, str.replace, f'Id="MyInstallDirDlgPrinter" Value="{previous}"',
+         f'Id="MyInstallDirDlgPrinter" Value="{selected}"', 1)
     website = identity["website"]
     for path, edits in read_edits("foxxdesk_packages.patch").items():
-        edits = [(before, after.replace("@website@", website).replace("@domain@", website.split("://")[-1])
+        edits = [(before.replace("@driver@", driver),
+                  after.replace("@driver@", driver).replace("@printer_label@", selected)
+                       .replace("@website@", website).replace("@domain@", website.split("://")[-1])
                        .replace("@repository@", identity["repository"]))
                  for before, after in edits]
         edit(path, apply_edits, path, edits)

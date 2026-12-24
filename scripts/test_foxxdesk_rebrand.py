@@ -5,6 +5,7 @@ import re
 import shutil
 import tomllib
 import unittest
+import xml.etree.ElementTree as ET
 from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,7 +87,13 @@ class Rebrand(unittest.TestCase):
         icon = self.root / "res/icon.png"
         upstream = b"upstream icon"
         icon.write_bytes(upstream)
-        (assets / "rustdesk-icons.sha256").write_text(f"{hashlib.sha256(upstream).hexdigest()}  res/icon.png\n")
+        banner = self.root / "res/foxxdesk-banner.svg"
+        old = self.root / "res/rustdesk-banner.svg"
+        old.write_bytes(b"<svg/>")
+        banner.unlink(missing_ok=True)
+        (assets / "rustdesk-icons.sha256").write_text(
+            f"{hashlib.sha256(upstream).hexdigest()}  res/icon.png\n"
+            f"{hashlib.sha256(old.read_bytes()).hexdigest()}  res/rustdesk-banner.svg\n")
         git(self.root, "init", "-q")
         git(self.root, "add", "-f", ".")
         config = (self.root / SUBMODULE / "src/config.rs").read_text()
@@ -98,11 +105,19 @@ class Rebrand(unittest.TestCase):
             changes = plan(self.root)
             self.assertEqual(icon.read_bytes(), upstream)
             self.assertEqual(changes["res/icon.png"], approved)
+            self.assertFalse(banner.exists())
             apply_changes(self.root, changes)
+            self.assertFalse(old.exists())
+            self.assertEqual((changes.backup / "res/rustdesk-banner.svg").read_bytes(), b"<svg/>")
+            svg = ET.parse(banner).getroot()
+            self.assertEqual(svg.get("viewBox"), "66.993 897.484 113.652 26")
+            self.assertEqual(svg.findtext("{*}title"), "FoxxDesk")
+            self.assertEqual(banner.read_bytes(), (ROOT / "res/foxxdesk-banner.svg").read_bytes())
             self.assertEqual(icon.read_bytes(), approved)
             self.assertEqual(source.read_bytes(), approved)
             second = plan(self.root)
             self.assertFalse(second or second.renames or second.removals or second.directories)
+            self.assertTrue(banner.exists())
             (self.root / "res/32x32.png").write_bytes(b"local artwork")
             with self.assertRaisesRegex(ValueError, "res/32x32.png"):
                 plan(self.root)
@@ -125,6 +140,7 @@ class Rebrand(unittest.TestCase):
 
     def test_plan_transforms_unbranded_sources_before_validation(self):
         self.copy_sources()
+        self.identity["printer_mode"] = "original"
 
         def reset(path, pattern, value=""):
             file = self.root / path
@@ -139,10 +155,15 @@ class Rebrand(unittest.TestCase):
         reset("flutter/android/app/build.gradle", r"flutterVersionCode = '\d+'", "flutterVersionCode = '1'")
         reset("flutter/android/app/build.gradle", r"flutterVersionName = '[\d.]+'", "flutterVersionName = '1.0'")
         reset(".github/workflows/flutter-build.yml", "name: foxxdesk-package-", "name: rustdesk-package-")
+        printer = "libs/remote_printer/src/lib.rs"
+        reset(printer, r"RustDeskPrinterDriver\.inf", "FoxxDeskPrinterDriver.inf")
+        reset(printer, "RustDesk v4 Printer Driver", "FoxxDesk v4 Printer Driver")
         lang = "src/lang/pt_BR.rs"
         reset(lang, r'\("powered_by_me", ".*"\),', '("powered_by_me", "Desenvolvido por RustDesk"),')
 
         changes = product_changes(self.root, self.identity)
+        self.assertIn(b"drivers/FoxxDeskPrinterDriver/RustDeskPrinterDriver.inf", changes[printer])
+        self.assertIn(b'"RustDesk v4 Printer Driver"', changes[printer])
         self.assertIn("Desenvolvido por RustDesk", (self.root / lang).read_text())
         self.assertIn("Desenvolvido por FoxxDesk", changes[lang].decode())
         self.assertEqual(source_errors(self.root, self.identity, changes), [])
@@ -152,6 +173,29 @@ class Rebrand(unittest.TestCase):
         self.assertEqual(cargo["package"]["license"], "AGPL-3.0-only")
         self.assertEqual((self.root / "src/updater.rs").read_text().count("if !crate::common::UPSTREAM_SOFTWARE_UPDATES"), 5)
         self.assertEqual(product_changes(self.root, self.identity), {})
+
+    def test_experimental_printer_switch_is_reversible_and_idempotent(self):
+        self.copy_sources()
+        original = self.identity | {"printer_mode": "original"}
+        custom = self.identity | {"printer_mode": "custom"}
+        apply_changes(self.root, product_changes(self.root, original))
+        changes = product_changes(self.root, custom)
+        before = {path: (self.root / path).read_bytes() for path in changes}
+        for path in ("libs/remote_printer/src/lib.rs", "res/msi/CustomActions/RemotePrinter.cpp"):
+            self.assertIn(b"drivers/FoxxDeskPrinterDriver/FoxxDeskPrinterDriver.inf",
+                          changes[path].replace(b"\\\\", b"/"))
+            self.assertIn(b'"FoxxDesk v4 Printer Driver"', changes[path])
+        workflow = changes[".github/workflows/flutter-build.yml"]
+        self.assertIn(b"foxxdesk_printer.py prepare", workflow)
+        self.assertNotIn(b"name: foxxdesk-package-windows-flutter-", workflow)
+        apply_changes(self.root, changes)
+        self.assertEqual(product_changes(self.root, custom), {})
+        self.assertEqual(product_changes(self.root, original), before)
+
+    def test_unknown_printer_mode_does_not_fall_back_to_production(self):
+        (self.root / "foxxdesk.toml").write_text('[printer]\nmode = "unrecognized"\n')
+        with self.assertRaisesRegex(ValueError, "printer.mode"):
+            read_profile(self.root)
 
     def test_rename_and_duplicate_are_reversible_and_idempotent(self):
         self.copy_sources()

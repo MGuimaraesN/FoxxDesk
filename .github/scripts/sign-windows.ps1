@@ -14,7 +14,8 @@ try {
     python res/job.py sign_files $staged
     if ($LASTEXITCODE) { throw 'Signing service failed' }
     Get-ChildItem $staged -Recurse -File |
-        Where-Object { $_.Extension -in '.exe','.msi' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
+        Where-Object { $_.FullName -notmatch '(FoxxDesk|RustDesk)PrinterDriver' -and
+            ($_.Extension -in '.exe','.msi' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'usbmmidd_v2')) } |
         ForEach-Object {
             $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
             if ($signature.Status -ne 'Valid') { throw "Invalid signature: $($_.Name) ($($signature.Status))" }

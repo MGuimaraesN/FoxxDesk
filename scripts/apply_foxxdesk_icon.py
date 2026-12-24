@@ -45,7 +45,9 @@ from foxxdesk_identity import read_profile
 
 SOURCE = "scripts/assets/foxxdesk.png"
 ICON = "res/icon.png"
-OPTIONAL_EXPORTS = ("res/FoxxDesk.png", "res/FoxxDesk.svg", "res/foxxdesk-banner.svg")
+BANNER = "res/foxxdesk-banner.svg"
+UPSTREAM_BANNER = "res/rustdesk-banner.svg"
+OPTIONAL_EXPORTS = ("res/FoxxDesk.png", "res/FoxxDesk.svg")
 
 SCRIPT_VERSION = "icon-assets-v3-all-system-logos-2026-07-01"
 
@@ -75,7 +77,7 @@ ROOT_PNG_ASSETS = [
 SVG_ASSETS = [
     {"path": "res/FoxxDesk.svg", "width": 128, "height": 128, "viewBox": "0 0 96 95.999999"},
     {"path": "res/logo.svg", "width": 26, "height": 26, "viewBox": "0 0 96 95.999999"},
-    {"path": "res/foxxdesk-banner.svg", "width": 114, "height": 26, "viewBox": "66.993 897.484 113.652 26"},
+    {"path": BANNER, "width": 114, "height": 26, "viewBox": "66.993 897.484 113.652 26"},
     {"path": "res/scalable.svg", "width": 32, "height": 32, "viewBox": "66.993 897.484 32 32.000001"},
     {"path": "flutter/assets/icon.svg", "width": 150, "height": 150, "viewBox": "0 0 112.5 112.499997"},
 ]
@@ -277,6 +279,25 @@ def svg_bytes(src: Image.Image, width: int, height: int, viewbox: str) -> bytes:
     return svg.encode("utf-8")
 
 
+def banner_bytes(src: Image.Image, viewbox: str) -> bytes:
+    # Keep the original 26-unit logo box and the wordmark bounds without requiring a system font.
+    png = png_bytes(src, (156, 156), "RGBA", (255, 255, 255))
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="{viewbox}">
+  <title>FoxxDesk</title>
+  <image x="66.993" y="897.484" width="26" height="26" xlink:href="data:image/png;base64,{base64.b64encode(png).decode('ascii')}"/>
+  <g transform="translate(100.686 903.316) scale(.974 1)" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 13.25V0H8M0 6.5H6.6"/>
+    <ellipse cx="13.4" cy="8.9" rx="4.1" ry="4.35"/>
+    <path d="M20.1 4.55l7 8.7m0-8.7-7 8.7M30.1 4.55l7 8.7m0-8.7-7 8.7"/>
+    <path d="M40.8 0h4.1c8.8 0 8.8 13.25 0 13.25h-4.1Z"/>
+    <path d="M61.7 12.25c-3.4 2.25-8 1-8-3.35 0-5.8 8-5.8 8-.3h-8"/>
+    <path d="M71.2 5.45c-2.6-1.7-6.3-.95-6.3 1.3 0 2.8 6.6 1.3 6.6 4.25 0 2.4-4.3 3.05-7.1 1.1"/>
+    <path d="M75 0v13.25m6-8.7L75 10m1.5-1.35L81 13.25"/>
+  </g>
+</svg>
+'''.encode("ascii")
+
+
 def ico_bytes(src: Image.Image, render_size: tuple[int, int], ico_sizes: list[tuple[int, int]]) -> bytes:
     out = io.BytesIO()
     resize_image(src, render_size).save(out, format="ICO", sizes=ico_sizes)
@@ -380,7 +401,10 @@ def validate_destinations(root: Path, paths: Iterable[str]) -> None:
         data = path.read_bytes()
         if rel.endswith(".svg"):
             data = data.replace(b"\r\n", b"\n")
-        if hashlib.sha256(data).hexdigest() != upstream.get(rel):
+        digest = hashlib.sha256(data).hexdigest()
+        if rel == BANNER and digest == upstream.get(UPSTREAM_BANNER):
+            continue
+        if digest != upstream.get(rel):
             raise ValueError(f"{rel}: unknown icon customization, review before overwriting")
 
 
@@ -415,7 +439,10 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
 
         for item in SVG_ASSETS:
             try:
-                data = svg_bytes(src, item["width"], item["height"], item["viewBox"])
+                if item["path"] == BANNER:
+                    data = banner_bytes(src, item["viewBox"])
+                else:
+                    data = svg_bytes(src, item["width"], item["height"], item["viewBox"])
                 status = write_if_changed(root, item["path"], data, dry_run, backup_root, report, changes)
                 stats[status] += 1
             except Exception as exc:
@@ -451,7 +478,7 @@ def generate(root: Path, source_rel: str, dry_run: bool, ios_bg: tuple[int, int,
 
     if stats["errors"]:
         raise ValueError("\n".join(line for line in report if "ERRO" in line))
-    validate_destinations(root, changes.keys() & tracked if dry_run and tracked is not None else changes)
+    validate_destinations(root, changes.keys() & (tracked | {BANNER}) if dry_run and tracked is not None else changes)
     if not dry_run:
         for rel, data in changes.items():
             status = write_if_changed(root, rel, data, False, backup_root, report)

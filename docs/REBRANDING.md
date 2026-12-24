@@ -36,6 +36,8 @@ Para conferir também as exportações opcionais, execute `python3 scripts/apply
 
 O gerador independente com `--apply` salva `icon_assets_report.md`. Se o rebrand apontar esse relatório como referência ativa a uma exportação opcional, guarde o relatório fora do checkout e repita a prévia.
 
+O banner permanente [res/foxxdesk-banner.svg](../res/foxxdesk-banner.svg) usa a mesma logo transparente, em uma área quadrada de 26 unidades, e letras vetoriais sem fonte externa. Preserva o `viewBox` original. O manifesto reconhece tanto o banner upstream quanto a exportação opcional antiga do FoxxDesk. Um SVG desconhecido interrompe a migração.
+
 ## Limpeza automática
 
 As regras operam somente nos caminhos declarados. O prefixo RustDesk por si só não autoriza nenhuma remoção.
@@ -44,6 +46,7 @@ As regras operam somente nos caminhos declarados. O prefixo RustDesk por si só 
 | --- | --- |
 | `res/rustdesk.desktop`, `res/rustdesk-link.desktop`, `res/rustdesk.service` | Os mesmos nomes com prefixo `foxxdesk` |
 | `flatpak/rustdesk.json`, `flatpak/com.rustdesk.RustDesk.metainfo.xml` | `flatpak/foxxdesk.json`, `flatpak/com.foxxdesk.client.metainfo.xml` |
+| `res/rustdesk-banner.svg` | `res/foxxdesk-banner.svg`, gerado com a logo oficial |
 | 17 classes de `flutter/android/app/src/main/kotlin/com/carriez/flutter_hbb/` | `flutter/android/app/src/main/kotlin/com/foxxdesk/` |
 | `res/msi/Package/Components/RustDesk.wxs` | `res/msi/Package/Components/FoxxDesk.wxs` |
 | `.github/ISSUE_TEMPLATE/bug_report.yaml` | `.github/ISSUE_TEMPLATE/bug_report.yml` |
@@ -54,10 +57,10 @@ Outras regras cobrem os seguintes resíduos.
 
 - Bytecode CPython reconhecido e sem rastreamento em `scripts/__pycache__` e `res/update/__pycache__`, limitado aos módulos do projeto e às ferramentas antigas enumeradas.
 - Oito capturas Android em `fastlane/metadata/android/en-US/images/` quando as imagens arquivadas e versionadas em `docs/upstream/rustdesk-android/` têm exatamente os mesmos bytes.
-- Exportações opcionais `res/FoxxDesk.png`, `res/FoxxDesk.svg` e `res/foxxdesk-banner.svg` quando não estão versionadas e coincidem byte a byte com o gerador. O banner original versionado fica disponível para futuras integrações. O gerador independente pode exportar novamente as imagens opcionais.
+- Exportações opcionais `res/FoxxDesk.png` e `res/FoxxDesk.svg` quando não estão versionadas e coincidem byte a byte com o gerador. O gerador independente pode exportar novamente as imagens opcionais.
 - Diretórios vazios de bytecode, capturas migradas, pacotes Kotlin antigos e os antigos diretórios de raiz `overlay/` e `patches/`. A remoção usa apenas `rmdir`. Arquivos desconhecidos impedem a remoção da pasta.
 
-O arquivo de notarização macOS chamado `rustdesk.json`, o pacote `ffi.FFI`, o mapeador com package `hbb`, os nomes de drivers e a ABI `librustdesk` continuam com seus identificadores técnicos. Um novo arquivo Kotlin fora da lista de classes exige revisão antes de migrar. Não inclua cópias de segurança no commit.
+O pacote `ffi.FFI`, o mapeador com package `hbb`, os nomes de drivers e a ABI `librustdesk` continuam com seus identificadores técnicos. Um novo arquivo Kotlin fora da lista de classes exige revisão antes de migrar. Não inclua cópias de segurança no commit.
 
 ### Recuperação e manutenção das regras
 
@@ -66,6 +69,91 @@ A aplicação verifica as cópias em `.rebrand_backup/<lote>/` antes de remover 
 Para adicionar uma regra, verifique os consumidores no código, instalação, documentação, scripts, patches e CI. Registre apenas um par explícito em `RENAMES` ou uma condição objetiva em `residuals`. Adicione a transformação de conteúdo e valide o destino. Exercite os casos de origem isolada, destino isolado, duplicação, conflito e falha em uma cópia temporária. Execute `python3 -B -m unittest discover -s scripts -p 'test_*.py'` e confira a segunda aplicação sem operações.
 
 Os arquivos [foxxdesk_workflow.patch](../scripts/foxxdesk_workflow.patch) e [foxxdesk_packages.patch](../scripts/foxxdesk_packages.patch) contêm trechos para o leitor do script. Cada `@@ ... @@` delimita uma edição por seção do workflow ou por caminho. As linhas com `-` e `+` indicam a origem e o destino. O contexto precisa identificar uma única ocorrência. Em uma atualização, preserve os passos novos do upstream e ajuste apenas os trechos incompatíveis. Confira a assinatura opcional, o fallback persistente do Android, os grupos de auditoria dos 26 pacotes e a publicação independente por plataforma. Para homologar, use `build_mode=full`, `publish_release=false` e `signpath_msi=false`.
+
+## Impressão no Windows
+
+### Seleção no perfil
+
+A fila e a porta são **FoxxDesk Printer**. A distribuição usa `drivers/FoxxDeskPrinterDriver/`. Altere somente `mode` na seção `[printer]` de [foxxdesk.toml](../foxxdesk.toml). Perfis antigos sem essa seção continuam no modo original.
+
+| Modo | INF e modelo | Uso |
+| --- | --- | --- |
+| `original` | `RustDeskPrinterDriver.inf` e `RustDesk v4 Printer Driver` | Padrão. Mantém o pacote assinado e a matriz de produção. |
+| `custom` | `FoxxDeskPrinterDriver.inf` e `FoxxDesk v4 Printer Driver` | Laboratório Windows x64. O catálogo novo não está assinado e a instalação do driver não está homologada. |
+
+Após mudar o perfil ou incorporar o upstream, use os comandos habituais.
+
+```sh
+python3 scripts/apply_foxxdesk_rebrand.py --dry-run
+python3 scripts/apply_foxxdesk_rebrand.py --in-place
+python3 scripts/apply_foxxdesk_rebrand.py --dry-run
+```
+
+O rebrand sincroniza os consumidores Rust e C++, a opção no MSI e as etapas de empacotamento do Windows. A prévia não baixa binários nem executa o WDK. Os ZIPs são insumos de compilação. A preparação automática ocorre no workflow, depois de compilar o cliente e antes de criar EXE e MSI. Para testar, use `build_mode=custom`, `targets=windows`, `publish_release=false` e `signpath_msi=false`. O modo de seleção de plataformas do workflow é independente do campo `printer.mode`.
+
+Com `printer.mode = "custom"`, os instaladores Flutter recebem o sufixo `-experimental` e ficam no artefato `foxxdesk-experimental-windows-flutter-x86_64`. Use a auditoria na mesma revisão e modo. O artefato fica fora dos padrões de publicação e da coleta de MSIs para o SignPath. O rebrand volta a produzir o workflow normal ao restaurar `mode = "original"`. Use uma saída de build limpa a cada troca.
+
+### Conteúdo experimental
+
+O [preparador do driver](../scripts/foxxdesk_printer.py) confere o SHA-256 do ZIP e deriva apenas INF, INI, GPD, XML e a cópia binária da DLL. A versão do pacote experimental é `1.5.5.0`, com data de 21/12/2026. O fabricante e o provedor declarados são MGN Systems. O nome da seção de modelos é `FoxxDeskPrinterDriver`. O INF e o manifesto usam o mesmo `PrinterDriverID` exclusivo, `{3BD2D8EE-4C8F-526A-8F9C-EC724BBB6342}`, para evitar declarar compatibilidade de compartilhamento com o driver anterior. A fila virtual não reivindica os IDs USB e WSD do fornecedor. Permanecem os GUIDs da classe de impressora, do filtro COM e das interfaces de fluxo XPS. A compatibilidade de compartilhamento ainda precisa ser testada após certificação. Consulte os [conceitos de configuração v4](https://learn.microsoft.com/en-us/windows-hardware/drivers/print/v4-driver-setup-concepts).
+
+O INF referencia `FoxxDeskPrinterDriver-manifest.ini`, `FoxxDeskPrinterDriver.gpd`, `FoxxDeskPrinterDriverRenderFilter-PipelineConfig.xml` e `FoxxDeskPrinterDriverRenderFilter.dll`. O XML identifica o filtro e a DLL pelo novo nome. A DLL preserva todos os bytes, incluindo nomes internos, descrição XPS, versões, avisos legais e assinatura do fornecedor. O adaptador permanece ao lado do executável. Não foi localizada uma licença específica que permita reconstruir o filtro a partir de fontes públicas. Confirmar os direitos de distribuição antes de qualquer uso comercial.
+
+No Windows, o preparador obtém o [WDK x64 via NuGet](https://learn.microsoft.com/windows-hardware/drivers/install-the-wdk-using-nuget) 10.0.26100.6584 com hash fixado. Executa `InfVerif /h` e `Inf2Cat` em uma pasta temporária e só entrega a pasta após verificar o conjunto de seis arquivos. Não copia o CAT anterior. Para reproduzir a etapa isolada em uma árvore personalizada no Windows, coloque o ZIP original verificado na raiz, crie a pasta vazia `foxxdesk/drivers` e execute `python scripts/foxxdesk_printer.py prepare`. Uma saída existente é preservada e causa erro. A auditoria verifica nomes e resumos no catálogo gerado. Isso não comprova uma assinatura nem certificação.
+
+### Pacote original
+
+O [pacote oficial do RustDesk](https://github.com/rustdesk/hbb_common/releases/tag/driver) usado pela base 1.5.5 é o v4 1.4, com `DriverVer = 07/26/2025,8.42.23.206`. O INF declara `NTamd64`. A matriz também produz aplicativos ARM64, mas esse INF não declara suporte nativo a ARM64. O adaptador é distribuído em um ZIP separado, ao lado do executável após a extração.
+
+| Arquivo oficial | SHA-256 fixado no workflow |
+| --- | --- |
+| `rustdesk_printer_driver_v4-1.4.zip` | `c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5` |
+| `printer_driver_adapter.zip` | `e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781` |
+
+Antes de distribuir, compare as somas com `Get-FileHash -Algorithm SHA256`. Preserve cada byte do diretório assinado. Na pasta do driver instalado, use o SignTool do Windows SDK para verificar todos os membros. O nome do catálogo no INF difere em maiúsculas e minúsculas do arquivo no ZIP. A verificação usa o nome efetivo no Windows.
+
+```powershell
+Get-AuthenticodeSignature .\rustdeskprinterdriver.cat, .\RustDeskPrinterDriverRenderFilter.dll
+Get-ChildItem -File | Where-Object Extension -ne '.cat' | ForEach-Object {
+    signtool verify /pa /c rustdeskprinterdriver.cat $_.Name
+    if ($LASTEXITCODE) { throw "Falha de catálogo em $($_.Name)" }
+}
+Get-Printer -Name 'FoxxDesk Printer' | Select-Object Name, DriverName, PortName
+```
+
+Valide em máquinas descartáveis com Windows 10 e 11 x64. Teste a instalação com `INSTALLPRINTER=1`, a atualização a partir do MSI anterior, a impressão de uma página em sessão autorizada e a desinstalação seguida de reinstalação. Confira o documento no destino e o estado das outras filas. A remoção da fila exige correspondência de nome, porta e modelo. O Windows pode manter um driver em uso. Não force a exclusão de um pacote compartilhado.
+
+### Diagnóstico da impressão e limites de renomeação
+
+Uma fila instalada confirma o registro no spooler. Para transmitir um documento, o processo servidor também precisa inicializar `printer_driver_adapter.dll` ao lado do executável. Se `init` devolver um valor diferente de zero, [o cliente registra o código](../src/server/printer_service.rs) e [o servidor não inicia o serviço de impressão](../src/server.rs). O código do adaptador é distinto do HRESULT de uma verificação do Windows.
+
+No teste x64 da versão 1.5.5, [o rastreamento de inicialização](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/50884327801) mostrou o adaptador chamando [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust) sobre o **executável instalado**. Em `FoxxDesk.exe` sem assinatura, a verificação devolveu `0x800B0100` (`TRUST_E_NOSIGNATURE`) e `init` devolveu 1. No executável oficial do RustDesk ambos devolveram 0. [Trocar somente o adaptador pelo assinado](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/50883183519) não resolveu a falha do FoxxDesk.
+
+Confira `Get-AuthenticodeSignature "$env:ProgramFiles\FoxxDesk\FoxxDesk.exe"` e a assinatura da DLL separadamente. Verifique o log do servidor, o canal CodeIntegrity/Operational e os eventos de PrintService. Confirme com o fornecedor quais editores e clientes derivados são aceitos. Quando houver autorização e certificado adequado, valide o EXE interno assinado antes do empacotamento e novamente após a instalação. A assinatura do MSI externo por si só não assina o EXE. Repita o teste de envio e recebimento em sessão autorizada. A compilação e publicação opcionais permanecem independentes dessa homologação.
+
+Nos [testes de renomeação](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/50882782148), a troca isolada do nome do INF conservou o conteúdo e permitiu instalar a fila. O [teste com PDF](https://github.com/MGuimaraesN/FoxxDesk/actions/runs/50884191209) funcionou no cliente oficial com esse INF. O FoxxDesk não transmitiu a impressão com nenhum dos dois nomes. Os runners de servidor indicaram modo de teste de assinatura ativo na imagem. Em produção, mantenha os seis nomes originais até a certificação e os testes em Windows 10 e 11 x64.
+
+Renomear os seis arquivos sem editar o INF quebra `CatalogFile`, `DriverFiles` e `SourceDisksFiles`. Corrigir essas referências, `DataFile` no INI, `GPDFileName` no GPD e `Filter dll` no XML muda quatro hashes protegidos pelo [catálogo](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/catalog-files). O Windows rejeitou com `0x800F024B` a experiência anterior que mantinha o CAT original. O modo personalizado atual gera `foxxdeskprinterdriver.cat` a partir dos cinco arquivos finais.
+
+### Assinatura e certificação pendentes
+
+A etapa de assinatura opcional do aplicativo atua sobre a pasta de distribuição antes do empacotamento. O provedor existente só deve assinar componentes autorizados. Até obter a certificação, o filtro de terceiros fica fora da assinatura do cliente. O [piloto SignPath](signpath/INTEGRATION.md) continua restrito aos dois MSIs originais. O [suporte da plataforma a PE, CAT e CAB](https://docs.signpath.io/artifact-configuration/reference) não confirma permissão na conta do projeto. Não submeter o pacote experimental pelo piloto.
+
+Antes da produção, confirmar a política de assinatura do EXE interno. Assinar os componentes próprios autorizados antes de gerar o CAT. Encaminhar o pacote e as evidências HLK à Microsoft conforme o procedimento abaixo. A submissão externa é manual. Preservar o pacote devolvido, conferir a aprovação e fixar seu hash em revisão de código. Não executar Inf2Cat sobre os arquivos devolvidos.
+
+Com o perfil personalizado e a pasta `foxxdesk` contendo o EXE e adaptador assinados e o driver devolvido, executar `python scripts/foxxdesk_printer.py verify-signed` com o SignTool do SDK no PATH. A verificação exige assinaturas do aplicativo e adaptador, política de driver para o catálogo e correspondência de cada membro. Também conferir os certificados aprovados e as evidências do Partner Center. Esse comando não libera a publicação. Depois da homologação, substituir a preparação experimental pelo consumo do pacote certificado, atualizar a política de publicação e a auditoria, empacotar, assinar o instalador final e validar a instalação e a transmissão real de PDF.
+
+1. **Confirmar a origem e os direitos.** A [integração do cliente](https://github.com/rustdesk/rustdesk/tree/1.5.5/libs/remote_printer) está no repositório RustDesk, sob [AGPL v3](https://github.com/rustdesk/rustdesk/blob/1.5.5/LICENCE). A release do driver disponibiliza binários. Não foi possível confirmar um repositório público oficial nem uma licença específica para o código do filtro e do adaptador. Obter do mantenedor o código correspondente à versão distribuída, as dependências e a autorização de modificação e redistribuição antes da distribuição de um pacote derivado.
+2. **Preparar uma compilação própria.** Validar a solução do fornecedor com MSBuild, C++ e um par compatível de [Windows SDK e WDK](https://learn.microsoft.com/en-us/windows-hardware/drivers/other-wdk-downloads), por exemplo Visual Studio 2022 e os kits 26100. Separar arquiteturas e validar a interface com o adaptador. Os requisitos exatos de compilação dependem das fontes.
+3. **Revisar a identidade experimental.** No projeto próprio `FoxxDeskPrinterDriver`, validar `FoxxDeskPrinterDriver.inf` com fabricante e provedor MGN Systems quando aplicável, modelo `FoxxDesk v4 Printer Driver`, IDs próprios, classe Printer, arquiteturas, `DriverVer`, arquivos, serviços e `CatalogFile=foxxdeskprinterdriver.cat`. Atualizar manifesto, GPD e configuração do filtro conforme o [modelo v4](https://learn.microsoft.com/en-us/windows-hardware/drivers/print/v4-driver-setup-concepts). Manter a fila `FoxxDesk Printer`.
+4. **Validar e gerar o catálogo.** Executar InfVerif sobre o novo INF. Finalizar os binários e usar [Inf2Cat](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/inf2cat) com `/driver:<pasta>` e `/os:<alvos>` segundo o WDK. Regerar o CAT se qualquer arquivo referenciado mudar. A assinatura do catálogo original cobre exclusivamente o pacote original.
+5. **Confirmar elegibilidade antes de contratar serviços.** Desde 15/01/2026, a Microsoft submete novos drivers legados de impressão a revisão manual. Para Windows 11+, justificar a exceção aplicável com `DriverException.json`. Verificar com a Microsoft se o caso de impressora virtual sem suporte a Mopria se enquadra. Consultar o [processo de exceção](https://learn.microsoft.com/en-us/windows-hardware/drivers/print/legacy-printer-driver-submission-process) e o [calendário de suporte](https://learn.microsoft.com/en-us/windows-hardware/drivers/print/end-of-servicing-plan-for-third-party-printer-drivers-on-windows). A distribuição em instalador próprio é distinta da publicação no Windows Update.
+6. **Homologar para produção.** Para certificação Microsoft, cadastrar a organização no Partner Center Hardware, confirmar os [certificados aceitos e requisitos de EV](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/code-signing-reqs), executar os testes HLK aplicáveis e enviar o pacote HLKX assinado pelo WHCP para análise. Colocar a justificativa em Supplemental. A [atestação para testes](https://learn.microsoft.com/en-us/windows-hardware/drivers/dashboard/driver-signing-offerings) não confere certificação. O [SignPath](https://docs.signpath.io/artifact-configuration/reference) oferece suporte a CAT e CAB. Confirmar suporte contratual, custódia de chaves e política para drivers. A aprovação atual para MSI não autoriza assinar o driver nem substitui a análise da Microsoft.
+7. **Orçar e distribuir.** Prever licenciamento de código, certificado e renovação, proteção de chave ou serviço de assinatura, laboratório HLK, testes por arquitetura e manutenção. Valores dependem de cotação. Após aprovação, validar a cadeia, o carimbo de tempo e cada membro do catálogo devolvido. Publicar pacote versionado com SHA-256 fixado, trocar em conjunto as referências Rust, MSI, distribuição e auditoria, testar coexistência e reversão. Até lá, a compilação e a publicação dos aplicativos continuam independentes desse projeto.
+
+## Credencial de notarização
+
+Em `flutter-build.yml` e `playground.yml`, a ação de importação decodifica `MACOS_NOTARIZE_JSON` em `$GITHUB_WORKSPACE/foxxdesk.json`. O comando `rcodesign notary-submit` lê esse arquivo. A etapa de limpeza usa `always()` após a tentativa de assinatura, inclusive em falhas da importação ou notarização. O caminho na raiz é ignorado pelo Git e fica fora dos caminhos dos artefatos. Não incluir a raiz do checkout em uploads. O manifesto versionado `flatpak/foxxdesk.json` é independente. Sem certificado, o fluxo de coleta preserva o DMG original.
 
 ## Configurar e publicar a conexão do cliente
 

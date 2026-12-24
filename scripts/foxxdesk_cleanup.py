@@ -212,7 +212,7 @@ def check_references(root, plan, tracked):
             needles[OLD_PACKAGE.as_posix()] = old
             needles["com.carriez.flutter_hbb." + Path(old).stem] = old
             needles["com/carriez/flutter_hbb/"] = old
-        elif old.startswith("res/FoxxDesk") or old == "res/foxxdesk-banner.svg":
+        elif old.startswith("res/FoxxDesk"):
             needles[old] = old
         elif old.endswith(".png"):
             needles["/".join(old.split("/")[-2:])] = old
@@ -227,6 +227,7 @@ def check_references(root, plan, tracked):
     for path in sorted((tracked | set(others) | set(plan)) - removed):
         if not path or path.startswith(BACKUPS + "/") or path in {
             "scripts/foxxdesk_cleanup.py", "scripts/foxxdesk_android_check.py",
+            "scripts/assets/rustdesk-icons.sha256",
             "scripts/apply_foxxdesk_icon.py", "scripts/apply_foxxdesk_rebrand.py",
             "scripts/test_foxxdesk_rebrand.py", "scripts/test_foxxdesk_android.py", "docs/REBRANDING.md",
         }:
@@ -240,8 +241,6 @@ def check_references(root, plan, tracked):
         text = data.decode("utf-8", errors="replace").replace("\\", "/")
         if path in {"scripts/foxxdesk_packages.patch", "scripts/foxxdesk_workflow.patch"}:
             text = "\n".join(line[1:] for line in text.splitlines() if line.startswith("+"))
-        if path.startswith(".github/workflows/") or path in {"scripts/foxxdesk_packages.patch", "scripts/foxxdesk_workflow.patch"}:
-            text = text.replace("fileName: rustdesk.json", "").replace("${{ github.workspace }}/rustdesk.json", "")
         for token, old in needles.items():
             if token in text and any(token in line and not line.lstrip().startswith(("#", "//"))
                                      for line in text.splitlines()):

@@ -1049,9 +1049,9 @@ UINT __stdcall InstallPrinter(
         }
     }
 
-    WcaLog(LOGMSG_STANDARD, "Try to install RD printer in : %ls", installFolderValue.c_str());
+    WcaLog(LOGMSG_STANDARD, "Installing FoxxDesk Printer from %ls", installFolderValue.c_str());
     RemotePrinter::installUpdatePrinter(installFolderValue, appNameValue);
-    WcaLog(LOGMSG_STANDARD, "Install RD printer done");
+    WcaLog(LOGMSG_STANDARD, "FoxxDesk Printer installation action finished");
 
 LExit:
     if (pwzData) {
@@ -1083,9 +1083,9 @@ UINT __stdcall UninstallPrinter(
         appNameValue = pwzData;
     }
 
-    WcaLog(LOGMSG_STANDARD, "Try to uninstall RD printer");
+    WcaLog(LOGMSG_STANDARD, "Uninstalling FoxxDesk Printer");
     RemotePrinter::uninstallPrinter(appNameValue);
-    WcaLog(LOGMSG_STANDARD, "Uninstall RD printer done");
+    WcaLog(LOGMSG_STANDARD, "FoxxDesk Printer uninstall action finished");
 
 LExit:
     if (pwzData) {

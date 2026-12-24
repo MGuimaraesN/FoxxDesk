@@ -34,6 +34,7 @@ LEGITIMATE_MARKERS = {
     b"rustdesk.com/docs": "upstream documentation",
     b"github.com/rustdesk/": "upstream source or update trust scope",
     b"RustDeskPrinterDriver": "signed third-party driver",
+    b"RustDesk v4 Printer Driver": "registered model in the signed INF",
     b"rs-ny.rustdesk.com": "inherited rendezvous default",
 }
 BRAND_FAILURES = ("mgnsystems.xyz", "Powered by RustDesk", "RustDesk Remote Desktop")
@@ -193,9 +194,26 @@ def deb(path: Path, identity: dict, report: dict) -> tuple[str, str]:
 
 
 def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
+    from foxxdesk_printer import DRIVER, SUFFIXES, check_catalog
+
+    experimental = identity["printer_mode"] == "custom" and "sciter" not in path.stem
+    if experimental != path.stem.endswith("-experimental"):
+        raise InspectionError("Windows package name does not match printer.mode")
+    if experimental:
+        report["nota"] = "Experimental x64 printer. Unsigned catalog, not for production."
+    prefix = DRIVER if experimental else "RustDeskPrinterDriver"
+    expected = {prefix + suffix for suffix in SUFFIXES} | {prefix.lower() + ".cat"}
+    folder = f"drivers/{DRIVER}/"
     if path.suffix.lower() == ".exe":
         data = path.read_bytes()
         arch = pe_arch(data)
+        # The portable packer stores the UTF-8 path before each compressed member.
+        directory = (".\\" + folder.replace("/", "\\")).encode()
+        if experimental or directory in data:
+            if data.count(directory) != len(expected) or any(
+                    directory + filename.encode() not in data for filename in expected):
+                raise InspectionError("Portable printer package is incomplete or mixed")
+            report["printer_inf"] = folder + prefix + ".inf"
         props = json.loads(tool("exiftool", "-json", str(path)))[0]
         check_fields(props, {"ProductName": identity["name"], "CompanyName": identity["developer"]})
         if identity["name"] not in props.get("FileDescription", "") or props.get("OriginalFileName", "").lower() != identity["slug"] + ".exe":
@@ -211,6 +229,21 @@ def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         files = tool("msiinfo", "export", str(path), "File").decode()
         if not re.search(rf"(?i)(?:\t|\|){re.escape(identity['slug'])}\.exe\t", files):
             raise InspectionError("MSI File table lacks the FoxxDesk executable")
+        if experimental or "printerdriver" in files.lower() or "printer_driver_adapter.dll" in files.lower():
+            paths = tool("msiextract", "-l", str(path)).decode().replace("\\", "/").splitlines()
+            members = [item for item in paths if "printerdriver" in item.lower()]
+            if (len(members) != len(expected) or {Path(item).name for item in members} != expected
+                    or any(not ("/" + item).endswith("/" + folder + Path(item).name) for item in members)
+                    or not any(item.endswith("/printer_driver_adapter.dll") for item in paths)):
+                raise InspectionError("MSI printer package is incomplete, mixed or misplaced")
+            report["printer_inf"] = folder + prefix + ".inf"
+            if experimental:
+                with tempfile.TemporaryDirectory() as directory:
+                    tool("msiextract", "-C", directory, str(path))
+                    package = next(Path(directory).rglob(DRIVER))
+                    check_catalog(package)
+                    report["printer_catalog_sha256"] = hashlib.sha256(
+                        (package / (prefix.lower() + ".cat")).read_bytes()).hexdigest()
         report["msi_tables"] = tool("msiinfo", "tables", str(path)).decode().splitlines()
         summary = tool("msiinfo", "suminfo", str(path)).decode()
         template = re.search(r"^Template:\s*(\w+)", summary, re.M)

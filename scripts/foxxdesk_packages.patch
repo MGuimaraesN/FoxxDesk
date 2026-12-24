@@ -343,7 +343,7 @@
 +	<String Id="Service_Description" Value="This service runs the FoxxDesk Server." />
 @@ res/msi/Package/Language/Package.en-us.wxl @@
 -	<String Id="MyInstallDirDlgPrinter" Value="Install RustDesk Printer" />
-+	<String Id="MyInstallDirDlgPrinter" Value="Install FoxxDesk Printer" />
++	<String Id="MyInstallDirDlgPrinter" Value="@printer_label@" />
 +	<String Id="MyInstallDirDlgStartSoftware" Value="Defer starting FoxxDesk and its remote access service" />
 +	<String Id="MyInstallDirDlgPrivacyNotice" Value="Setup adds system entries and may add firewall rules. When started, FoxxDesk can contact the configured or default connection servers." />
 +	<String Id="MyInstallDirDlgPrivacyPolicy" Value="Privacy policy" />
@@ -714,6 +714,9 @@
 -  UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
    SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}"
 @@ .github/workflows/playground.yml @@
+-          fileName: rustdesk.json
++          fileName: foxxdesk.json
+@@ .github/workflows/playground.yml @@
 -          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
 +          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
 @@ .github/workflows/playground.yml @@
@@ -726,7 +729,18 @@
 +          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
 +          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
 +          # notarize the foxxdesk-${{ env.VERSION }}.dmg
-+          rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple foxxdesk-${{ env.VERSION }}.dmg
++          rcodesign notary-submit --api-key-path ${{ github.workspace }}/foxxdesk.json  --staple foxxdesk-${{ env.VERSION }}.dmg
+@@ .github/workflows/playground.yml @@
+-      - name: Rename rustdesk
++      - name: Remove temporary notarization credential
++        if: always() && steps.notary-key.outcome != 'skipped'
++        run: rm -f -- "$GITHUB_WORKSPACE/foxxdesk.json"
++
++      - name: Rename FoxxDesk DMG
+@@ .github/workflows/playground.yml @@
+       - name: Import notarize key
++        id: notary-key
+         if: env.MACOS_P12_BASE64 != null
 @@ .github/workflows/playground.yml @@
 -          for name in rustdesk*??.dmg; do
 +          for name in foxxdesk*??.dmg; do
@@ -861,3 +875,79 @@
 +    assert_eq!(imported.options, previous.options);
 +    assert_eq!(Config::get_options(), options);
      assert!(configuration::devices().await.is_empty());
+@@ libs/remote_printer/src/lib.rs @@
+-const RD_DRIVER_INF_PATH: &str = "drivers/RustDeskPrinterDriver/@driver@PrinterDriver.inf";
++const RD_DRIVER_INF_PATH: &str = "drivers/FoxxDeskPrinterDriver/@driver@PrinterDriver.inf";
+@@ res/msi/CustomActions/RemotePrinter.cpp @@
+-    LPCWCH RD_DRIVER_INF_PATH = L"drivers\\RustDeskPrinterDriver\\@driver@PrinterDriver.inf";
++    LPCWCH RD_DRIVER_INF_PATH = L"drivers\\FoxxDeskPrinterDriver\\@driver@PrinterDriver.inf";
+@@ res/job.py @@
+-        is_signed_dir = "RustDeskPrinterDriver" in root or "usbmmidd_v2" in root
++        if "FoxxDeskPrinterDriver" in root or "RustDeskPrinterDriver" in root:
++            continue
++        is_signed_dir = "usbmmidd_v2" in root
+@@ .github/scripts/sign-windows.ps1 @@
+-        Where-Object { $_.Extension -in '.exe','.msi' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
++        Where-Object { $_.FullName -notmatch '(FoxxDesk|RustDesk)PrinterDriver' -and
++            ($_.Extension -in '.exe','.msi' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'usbmmidd_v2')) } |
+@@ flutter/lib/models/model.dart @@
+-        title: Text(translate('Incoming Print Job')),
++        title: Text("$appName Printer — ${translate('Incoming Print Job')}"),
+@@ src/flutter_ffi.rs @@
+-                    log::error!("Failed to install/update rd printer: {}", &err);
+-                    (false, err)
++                    let msg = format!("{} Printer — {}", get_app_name(), err);
++                    log::error!("Failed to install/update {}", msg);
++                    (false, msg)
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    WcaLog(LOGMSG_STANDARD, "Try to install RD printer in : %ls", installFolderValue.c_str());
++    WcaLog(LOGMSG_STANDARD, "Installing FoxxDesk Printer from %ls", installFolderValue.c_str());
+     RemotePrinter::installUpdatePrinter(installFolderValue, appNameValue);
+-    WcaLog(LOGMSG_STANDARD, "Install RD printer done");
++    WcaLog(LOGMSG_STANDARD, "FoxxDesk Printer installation action finished");
+@@ res/msi/CustomActions/CustomActions.cpp @@
+-    WcaLog(LOGMSG_STANDARD, "Try to uninstall RD printer");
++    WcaLog(LOGMSG_STANDARD, "Uninstalling FoxxDesk Printer");
+     RemotePrinter::uninstallPrinter(appNameValue);
+-    WcaLog(LOGMSG_STANDARD, "Uninstall RD printer done");
++    WcaLog(LOGMSG_STANDARD, "FoxxDesk Printer uninstall action finished");
+@@ libs/remote_printer/src/setup/printer.rs @@
+ pub fn delete_printer(name: &PCWSTR) -> ResultType<()> {
++    // A matching display name alone does not authorize purging another queue.
++    let driver_name = crate::get_driver_name();
++    let driver = PCWSTR::from_raw(driver_name.as_ptr());
++    let owned = common_enum(
++        "EnumPrintersW",
++        enum_local_printer,
++        2,
++        |info: &PRINTER_INFO_2W| {
++            is_name_equal(name, info.pPrinterName).then(|| {
++                is_name_equal(name, info.pPortName) && is_name_equal(&driver, info.pDriverName)
++            })
++        },
++        || None,
++    )?;
++    match owned {
++        Some(true) => {}
++        Some(false) => bail!("Printer name is already in use by another queue"),
++        None => return Ok(()),
++    }
+     let mut dft = PRINTER_DEFAULTSW {
+@@ res/msi/CustomActions/RemotePrinter.cpp @@
+     VOID deletePrinter(LPCWSTR name)
+     {
++        auto matchQueue = [name](const PRINTER_INFO_2W &info) -> std::shared_ptr<BOOL>
++        {
++            if (!isNameEqual(name, info.pPrinterName))
++                return nullptr;
++            return std::make_shared<BOOL>(isNameEqual(name, info.pPortName) &&
++                                          isNameEqual(RD_PRINTER_DRIVER_NAME, info.pDriverName));
++        };
++        auto owned = commonEnum<PRINTER_INFO_2W, BOOL>(L"EnumPrintersW", enumLocalPrinter, 2, matchQueue, []() { return nullptr; });
++        if (!owned || !*owned)
++            return;
++
+         PRINTER_DEFAULTSW dft = {0};
+@@ src/server/printer_service.rs @@
+-        bail!("Failed to init printer driver");
++        bail!("Failed to init printer driver (init returned {ret}, 0x{:08x})", ret as u32);

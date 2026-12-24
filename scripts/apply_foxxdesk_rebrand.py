@@ -117,7 +117,7 @@ def plan(root: Path) -> Plan:
         raise ValueError("Resolve Git conflicts before applying the rebrand")
     tracked = set(git(root, "ls-files", "-z").decode().split("\0"))
     changes = Plan()
-    safe_path(root, "foxxdesk.toml")
+    changes.originals["foxxdesk.toml"] = fingerprint(safe_path(root, "foxxdesk.toml"))
     safe_path(root, CONFIG)
     identity, profile = read_profile(root)
     expected = profile["checks"]["connection_sha256"]
@@ -126,9 +126,11 @@ def plan(root: Path) -> Plan:
     changes.update(migrated_sources(root, identity, changes))
     residuals(root, changes, tracked)
     ignore = safe_path(root, ".gitignore").read_bytes()
-    if b".rebrand_backup/" not in ignore.splitlines():
+    rules = [b".rebrand_backup/", b"/foxxdesk.json", b"!/res/foxxdesk-banner.svg"]
+    missing = [rule for rule in rules if rule not in ignore.splitlines()]
+    if missing:
         newline = b"\r\n" if b"\r\n" in ignore else b"\n"
-        changes[".gitignore"] = ignore + (b"" if ignore.endswith(b"\n") else newline) + b".rebrand_backup/" + newline
+        changes[".gitignore"] = ignore + (b"" if ignore.endswith(b"\n") else newline) + newline.join(missing) + newline
     if updated != config:
         changes[CONFIG] = updated.encode("utf-8")
         manifest = (root / "foxxdesk.toml").read_bytes().decode("utf-8")
@@ -138,13 +140,27 @@ def plan(root: Path) -> Plan:
             raise ValueError("foxxdesk.toml: expected one connection_sha256 field")
         changes["foxxdesk.toml"] = manifest.encode("utf-8")
 
-    from apply_foxxdesk_icon import ICON, OPTIONAL_EXPORTS, SOURCE, generate
+    from apply_foxxdesk_icon import (
+        BANNER, ICON, OPTIONAL_EXPORTS, SOURCE, UPSTREAM_BANNER, generate, validate_destinations,
+    )
 
     if ICON not in tracked or not safe_path(root, ICON).is_file():
         raise ValueError(f"{ICON}: untracked or missing icon destination")
     changes.originals[SOURCE] = fingerprint(safe_path(root, SOURCE))
     icons = {}
     generate(root, SOURCE, True, (255, 255, 255), False, icons, tracked=tracked)
+    banner = safe_path(root, BANNER)
+    if safe_path(root, UPSTREAM_BANNER).exists():
+        validate_destinations(root, [UPSTREAM_BANNER])
+        if banner.exists():
+            changes.originals[BANNER] = fingerprint(banner)
+            changes.removals[UPSTREAM_BANNER] = f"replaced by {BANNER}"
+        else:
+            changes.renames[BANNER] = UPSTREAM_BANNER
+    if BANNER in icons:
+        if banner.exists():
+            changes.originals[BANNER] = fingerprint(banner)
+        changes[BANNER] = icons[BANNER]
     # Only the tracked platform icons belong to the rebrand. The standalone
     # generator also exports optional artwork ignored by Git.
     changes.update((path, data) for path, data in icons.items() if path in tracked)
@@ -267,8 +283,12 @@ def report(changes, applied):
         print("Removed empty directory" if applied else "Would remove empty directory", path)
     if changes.backup:
         print("Verified backups", changes.backup)
-    print("Preserved for compatibility: ffi.kt (ffi.FFI), librustdesk, hbb_common, "
-          "RustDeskPrinterDriver, rustdesk.json (macOS notarization), res/rustdesk-banner.svg")
+    print("Preserved for compatibility: ffi.kt (ffi.FFI), librustdesk, hbb_common")
+    if read_profile(ROOT)[0]["printer_mode"] == "custom":
+        print("Experimental x64 printer: FoxxDeskPrinterDriver.inf, FoxxDesk v4 Printer Driver. "
+              "The Windows build generates the unsigned catalog with Inf2Cat.")
+    else:
+        print("Original signed printer: RustDeskPrinterDriver.inf, RustDesk v4 Printer Driver")
     print(f"FoxxDesk checks passed. {len(changes) - len(changes.renames)} file(s) "
           f"{'updated' if applied else 'planned'}, 0 created outside renames, "
           f"{len(changes.renames)} rename(s), {len(changes.removals)} removal(s), "

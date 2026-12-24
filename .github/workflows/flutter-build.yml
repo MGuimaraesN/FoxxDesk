@@ -424,7 +424,8 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          # Windows: build RustDesk
+          python scripts/foxxdesk_printer.py original
+          if ($LASTEXITCODE) { throw 'Printer profile does not match this checkout' }
           # --hwcodec is shared by all Windows targets; per-target extras (e.g. --vram) come from the matrix
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
           mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./foxxdesk
@@ -452,7 +453,7 @@ jobs:
                 Write-Output "rustdesk_printer_driver_v4-1.4, checksums match, extract the file."
                 Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
                 mkdir ./foxxdesk/drivers
-                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/RustDeskPrinterDriver
+                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/FoxxDeskPrinterDriver
                 Expand-Archive printer_driver_adapter.zip -DestinationPath .
                 mv -Force .\printer_driver_adapter.dll ./foxxdesk
             } elseif ($checksum_driver -ne $downloadsum_driver.Hash) {
@@ -593,7 +594,7 @@ jobs:
         #
         # It still has to be unique, which is why "RustDesk" itself cannot be used:
         # it also names payload that must never be renamed, such as librustdesk.dll
-        # and drivers\RustDeskPrinterDriver.
+        # and drivers\FoxxDeskPrinterDriver\RustDeskPrinterDriver.inf.
         #
         #
         # Building the arm64 template on the native arm64 runner makes the ARM
@@ -1085,7 +1086,7 @@ jobs:
         uses: timheuer/base64-to-file@adaa40c0c581f276132199d4cf60afa07ce60eac # v1.2
         with:
           # https://gregoryszorc.com/docs/apple-codesign/stable/apple_codesign_rcodesign.html#notarizing-and-stapling
-          fileName: rustdesk.json
+          fileName: foxxdesk.json
           fileDir: ${{ github.workspace }}
           encodedString: ${{ secrets.MACOS_NOTARIZE_JSON }}
 
@@ -1316,10 +1317,14 @@ jobs:
           codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
           # notarize the foxxdesk-${{ env.VERSION }}.dmg
           if [[ "$MACOS_NOTARIZE" == true ]]; then
-            rcodesign notary-submit --api-key-path "${{ github.workspace }}/rustdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
+            rcodesign notary-submit --api-key-path "${{ github.workspace }}/foxxdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
           fi
 
-      - name: Rename rustdesk
+      - name: Remove temporary notarization credential
+        if: always() && steps.notary-key.outcome != 'skipped'
+        run: rm -f -- "$GITHUB_WORKSPACE/foxxdesk.json"
+
+      - name: Rename FoxxDesk DMG
         if: env.UPLOAD_ARTIFACT == 'true'
         shell: bash
         env:

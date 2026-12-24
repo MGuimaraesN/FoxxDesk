@@ -101,7 +101,7 @@
 -                mkdir ./rustdesk/drivers
 -                mv -Force .\rustdesk_printer_driver_v4-1.4 ./rustdesk/drivers/RustDeskPrinterDriver
 +                mkdir ./foxxdesk/drivers
-+                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/RustDeskPrinterDriver
++                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/FoxxDeskPrinterDriver
 @@ build-for-windows-flutter @@
 -                mv -Force .\printer_driver_adapter.dll ./rustdesk
 +                mv -Force .\printer_driver_adapter.dll ./foxxdesk
@@ -200,6 +200,9 @@
 @@ build-for-windows-flutter @@
 -          mv $msi.FullName ../../SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
 +          mv $msi.FullName ../../SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+@@ build-for-windows-flutter @@
+-        # and drivers\RustDeskPrinterDriver.
++        # and drivers\FoxxDeskPrinterDriver\RustDeskPrinterDriver.inf.
 @@ build-for-windows-flutter @@
 -          cp -r ./rustdesk ./rustdesk-msi-template
 -          mv ./rustdesk-msi-template/rustdesk.exe ./rustdesk-msi-template/RDAPPNAM.exe
@@ -431,6 +434,9 @@
 -        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
 +        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
 @@ build-for-macOS @@
+-          fileName: rustdesk.json
++          fileName: foxxdesk.json
+@@ build-for-macOS @@
 -          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
 +          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
 @@ build-for-macOS @@
@@ -463,8 +469,15 @@
 +          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
 +          # notarize the foxxdesk-${{ env.VERSION }}.dmg
 +          if [[ "$MACOS_NOTARIZE" == true ]]; then
-+            rcodesign notary-submit --api-key-path "${{ github.workspace }}/rustdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
++            rcodesign notary-submit --api-key-path "${{ github.workspace }}/foxxdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
 +          fi
+@@ build-for-macOS @@
+-      - name: Rename rustdesk
++      - name: Remove temporary notarization credential
++        if: always() && steps.notary-key.outcome != 'skipped'
++        run: rm -f -- "$GITHUB_WORKSPACE/foxxdesk.json"
++
++      - name: Rename FoxxDesk DMG
 @@ build-for-macOS @@
 -          if [ -f "rustdesk-${VERSION}.dmg" ]; then
 -              mv "rustdesk-${VERSION}.dmg" "rustdesk-${VERSION}-${ARCH}.dmg"
@@ -1111,3 +1124,79 @@
 +            if ! git apply --reverse --check "$patch_file" 2>/dev/null; then
 +              git apply "$patch_file"
 +            fi
+@@ build-for-windows-flutter @@
+-          # Windows: build RustDesk
++          python scripts/foxxdesk_printer.py original
++          if ($LASTEXITCODE) { throw 'Printer profile does not match this checkout' }
+@@ custom-printer @@
+-          python scripts/foxxdesk_printer.py original
++          if ('${{ inputs.publish-release || inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
++              throw 'The experimental printer is not eligible for production or SignPath MSI signing'
++          }
++          python scripts/foxxdesk_printer.py custom
+@@ custom-printer @@
+-          - {
+-              target: aarch64-pc-windows-msvc,
+-              os: windows-11-arm,
+-              arch: aarch64,
+-              flutter-arch: arm64,
+-              vcpkg-triplet: arm64-windows-static,
+-              # vram is x86/x64-only (NVENC needs CUDA, Intel MediaSDK needs __rdtsc);
+-              # no NV/Intel/AMD hardware exists on Windows-on-ARM, so vram stays disabled here.
+-              build-args: "",
+-            }
++          # The experimental print filter is AMD64 only.
+@@ custom-printer @@
+-                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
+                 mkdir ./foxxdesk/drivers
+-                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/FoxxDeskPrinterDriver
++                # Stage only the new package after optional application signing.
+@@ custom-printer @@
+-              Write-Host "Ingore the printer driver error."
++              throw
+@@ custom-printer @@
+-      - name: Upload unsigned
+-        if: env.UPLOAD_ARTIFACT == 'true'
++      - name: Upload application without the experimental printer
++        if: false
+@@ custom-printer @@
+-      - name: Verify Windows Flutter version
++      - name: Generate experimental FoxxDesk printer catalog
++        shell: pwsh
++        run: python scripts/foxxdesk_printer.py prepare
++
++      - name: Verify experimental Windows Flutter version
+@@ custom-printer @@
+-        # and drivers\FoxxDeskPrinterDriver\RustDeskPrinterDriver.inf.
++        # and drivers\FoxxDeskPrinterDriver\FoxxDeskPrinterDriver.inf.
+@@ custom-printer @@
+-        if: env.UPLOAD_ARTIFACT == 'true'
+-        run: |
+-          git checkout -- res/msi
++        if: false
++        run: |
++          git checkout -- res/msi
+@@ custom-printer @@
+       - name: Upload unsigned msi template
+-        if: env.UPLOAD_ARTIFACT == 'true'
++        if: false
+@@ custom-printer @@
+-      - name: Upload windows-flutter-${{ matrix.job.arch }} package for audit
++      - name: Mark unsigned driver installers as experimental
++        if: env.UPLOAD_ARTIFACT == 'true'
++        shell: pwsh
++        run: |
++          Get-ChildItem ./SignOutput/foxxdesk-* -File | Rename-Item -NewName { $_.BaseName + '-experimental' + $_.Extension }
++
++      - name: Upload experimental Windows packages for testing only
+@@ custom-printer @@
+-          name: foxxdesk-package-windows-flutter-${{ matrix.job.arch }}
++          name: foxxdesk-experimental-windows-flutter-${{ matrix.job.arch }}
+@@ custom-printer @@
+       - name: Build template packer
+-        if: steps.sign-payload.outcome == 'success'
++        if: false
+@@ custom-printer @@
+       - name: Upload unsigned template packer
+-        if: steps.sign-payload.outcome == 'success'
++        if: false
