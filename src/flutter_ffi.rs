@@ -2877,9 +2877,8 @@ pub fn main_set_common(_key: String, _value: String) {
                 Ok(_) => (true, "".to_owned()),
                 Err(e) => {
                     let err = e.to_string();
-                    let msg = format!("{} Printer — {}", get_app_name(), err);
-                    log::error!("Failed to install/update {}", msg);
-                    (false, msg)
+                    log::error!("Failed to install/update rd printer: {}", &err);
+                    (false, err)
                 }
             };
             if success {

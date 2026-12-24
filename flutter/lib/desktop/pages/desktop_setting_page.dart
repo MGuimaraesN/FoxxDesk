@@ -524,6 +524,8 @@ class _GeneralState extends State<_General> {
   Widget other() {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
+    final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
+    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -599,6 +601,20 @@ class _GeneralState extends State<_General> {
             ),
           ),
       ],
+      if (!isWeb && !bind.isCustomClient())
+        _OptionCheckBox(
+          context,
+          'Check for software update on startup',
+          kOptionEnableCheckUpdate,
+          isServer: false,
+        ),
+      if (showAutoUpdate)
+        _OptionCheckBox(
+          context,
+          'Auto update',
+          kOptionAllowAutoUpdate,
+          isServer: true,
+        ),
       if (isWindows && !outgoingOnly)
         _OptionCheckBox(
           context,
@@ -2647,21 +2663,15 @@ class _AboutState extends State<_About> {
                       .marginSymmetric(vertical: 4.0)),
               InkWell(
                   onTap: () {
-                    launchUrlString(kFoxxDeskPrivacyUrl);
+                    launchUrlString('https://rustdesk.com/privacy.html');
                   },
                   child: Text(
                     translate('Privacy Statement'),
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
-              if (!bind.isCustomClient())
-                InkWell(
-                  onTap: () => launchUrlString(kFoxxDeskReleasesUrl),
-                  child: Text(translate('Download'), style: linkStyle)
-                      .marginSymmetric(vertical: 4.0),
-                ),
               InkWell(
                   onTap: () {
-                    launchUrlString('https://desk.foxxs.site');
+                    launchUrlString('https://rustdesk.com');
                   },
                   child: Text(
                     translate('Website'),

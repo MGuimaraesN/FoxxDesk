@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "2FA kodam ir jābūt ar 6 cipariem."),
         ("Multiple Windows sessions found", "Atrastas vairākas Windows sesijas"),
         ("Please select the session you want to connect to", "Lūdzu, atlasiet sesiju, ar kuru vēlaties izveidot savienojumu"),
-        ("powered_by_me", "Darbojas ar FoxxDesk"),
+        ("powered_by_me", "Darbojas ar RustDesk"),
         ("outgoing_only_desk_tip", "Šis ir pielāgots izdevums.\nVarat izveidot savienojumu ar citām ierīcēm, taču citas ierīces nevar izveidot savienojumu ar jūsu ierīci."),
         ("preset_password_warning", "Šim pielāgotajam izdevumam ir iepriekš iestatīta parole. Ikviens, kurš zina šo paroli, var pilnībā kontrolēt jūsu ierīci. Ja jūs to negaidījāt, nekavējoties atinstalējiet programmatūru."),
         ("Security Alert", "Drošības brīdinājums"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Iespējot Unicode ievadi"),
         ("unicode-input-tip", "Pārtvert Unicode tekstu, ko nosūta tādi rīki kā KeePassXC Auto-Type. Nepieciešams ievades avots 1."),
         ("Remote terminal access requires an active desktop session", "Lai attālināti piekļūtu terminālim, ir nepieciešama aktīva darbvirsmas sesija"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

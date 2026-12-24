@@ -10,7 +10,6 @@
 		<Property Id="STOP_SERVICE" Value="&apos;Y&apos;" />
 
 		<Property Id="LAUNCH_TRAY_APP" Value="Y" />
-		<Property Id="DEFERFOXXDESKSTART" Secure="yes" />
 
 		<!--
 		Support entries shown when clicking "Click here for support information"

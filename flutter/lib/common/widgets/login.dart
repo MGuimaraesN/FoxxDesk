@@ -121,7 +121,7 @@ class ButtonOP extends StatelessWidget {
               backgroundColor: primaryColor,
             ).copyWith(elevation: ButtonStyleButton.allOrNull(0.0)),
             onPressed:
-                curOP.value == 'foxxdesk' || !canStartAuth() ? null : onTap,
+                curOP.value == 'rustdesk' || !canStartAuth() ? null : onTap,
             child: Row(
               children: [
                 SizedBox(
@@ -236,7 +236,7 @@ class _OidcAuthController {
       return;
     }
     final hasActiveOidcAuth =
-        curOP.value.isNotEmpty && curOP.value != 'foxxdesk';
+        curOP.value.isNotEmpty && curOP.value != 'rustdesk';
     _closed = true;
     _authAttempt++;
     curOP.value = '';
@@ -842,7 +842,7 @@ Future<bool?> _openLoginDialog() async {
         setState(() => passwordMsg = translate('Password missed'));
         return;
       }
-      curOP.value = 'foxxdesk';
+      curOP.value = 'rustdesk';
       setState(() => isInProgress = true);
       try {
         final resp = await gFFI.userModel.login(LoginRequest(

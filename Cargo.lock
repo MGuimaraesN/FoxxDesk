@@ -1772,9 +1772,9 @@ dependencies = [
 
 [[package]]
 name = "crossbeam-channel"
-version = "0.5.15"
+version = "0.5.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "82b8f8f868b36967f9606790d1903570de9ceaf870a7bf9fbbd3016d636a2cb2"
+checksum = "33480d6946193aa8033910124896ca395333cae7e2d1113d1fef6c3272217df2"
 dependencies = [
  "crossbeam-utils",
 ]
@@ -7060,7 +7060,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "foxxdesk"
+name = "rustdesk"
 version = "1.5.5"
 dependencies = [
  "android-wakelock",
@@ -7177,7 +7177,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "foxxdesk-portable-packer"
+name = "rustdesk-portable-packer"
 version = "1.5.5"
 dependencies = [
  "brotli",
