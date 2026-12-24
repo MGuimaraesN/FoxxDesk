@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "To-faktorkoden skal være på 6 cifre"),
         ("Multiple Windows sessions found", "Flere Windows-sessioner fundet"),
         ("Please select the session you want to connect to", "Vælg venligst sessionen du ønsker at forbinde til"),
-        ("powered_by_me", "Drives af RustDesk"),
+        ("powered_by_me", "Drives af FoxxDesk"),
         ("outgoing_only_desk_tip", "Dette er en brugertilpasset udgave.\nDu kan forbinde til andre enheder, men andre enheder kan ikke forbinde til din enhed."),
         ("preset_password_warning", "Denne brugertilpassede udgave har en forudbestemt adgangskode. Alle der kender til denne adgangskode, kan få fuld adgang til din enhed. Hvis du ikke forventede dette, bør du afinstallere denne udgave af RustDesk med det samme."),
         ("Security Alert", "Sikkerhedsalarm"),
@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Aktivér Unicode-input"),
         ("unicode-input-tip", "Opfang Unicode-tekst sendt af værktøjer som KeePassXC Auto-Type. Kræver inputkilde 1."),
         ("Remote terminal access requires an active desktop session", "Fjernadgang til terminalen kræver en aktiv skrivebordssession"),
+        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

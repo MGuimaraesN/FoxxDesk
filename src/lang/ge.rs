@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "ორფაქტორიანი ავთენტიფიკაციის კოდი უნდა შედგებოდეს 6 ციფრისგან."),
         ("Multiple Windows sessions found", "აღმოჩენილია Windows-ის რამდენიმე სესია"),
         ("Please select the session you want to connect to", "აირჩიეთ სესია, რომელთანაც გსურთ დაკავშირება"),
-        ("powered_by_me", "RustDesk-ზე დაფუძნებული"),
+        ("powered_by_me", "FoxxDesk-ზე დაფუძნებული"),
         ("outgoing_only_desk_tip", "ეს სპეციალიზებული ვერსიაა.\nშეგიძლიათ დაუკავშირდეთ სხვა მოწყობილობებს, მაგრამ სხვა მოწყობილობებს არ შეუძლიათ დაუკავშირდნენ თქვენსას."),
         ("preset_password_warning", "ეს სპეციალიზებული ვერსიაა წინასწარ დაყენებული პაროლით. ნებისმიერს, ვინც იცის ეს პაროლი, შეუძლია მიიღოს სრული კონტროლი თქვენს მოწყობილობაზე. თუ ეს თქვენთვის მოულოდნელია, დაუყოვნებლივ წაშალეთ ეს პროგრამული უზრუნველყოფა."),
         ("Security Alert", "უსაფრთხოების გაფრთხილება"),
@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Unicode შეყვანის ჩართვა"),
         ("unicode-input-tip", "Unicode ტექსტის მიღება, რომელსაც აგზავნიან ისეთი ხელსაწყოები, როგორიცაა KeePassXC Auto-Type. საჭიროა შეყვანის წყარო 1."),
         ("Remote terminal access requires an active desktop session", "ტერმინალზე დისტანციური წვდომისთვის საჭიროა სამუშაო მაგიდის აქტიური სესია"),
+        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }
