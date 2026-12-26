@@ -61,6 +61,3 @@ flutter/web/
 # Local git worktrees
 .worktrees/
 flutter/*.sh
-.rebrand_backup/
-/foxxdesk.json
-!/res/foxxdesk-banner.svg

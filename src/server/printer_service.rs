@@ -114,7 +114,7 @@ pub fn init(app_name: &str) -> ResultType<()> {
     let tag_name = std::ffi::CString::new(app_name)?;
     let ret = fn_init(tag_name.as_ptr());
     if ret != 0 {
-        bail!("Failed to init printer driver (init returned {ret}, 0x{:08x})", ret as u32);
+        bail!("Failed to init printer driver");
     }
     Ok(())
 }

@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "2FA குறியீடு 6 எண்கள்"),
         ("Multiple Windows sessions found", "பல Windows அமர்வுகள் கண்டறியப்பட்டன"),
         ("Please select the session you want to connect to", "இணைக்க விரும்பும் அமர்வு தேர்வு"),
-        ("powered_by_me", "என்னால் இயக்கப்படுகிறது — FoxxDesk"),
+        ("powered_by_me", "என்னால் இயக்கப்படுகிறது"),
         ("outgoing_only_desk_tip", "வெளியேறும் அமர்வுகள் மட்டும் ஆதரவு"),
         ("preset_password_warning", "முன்னமைவு கடவுச்சொல் எச்சரிக்கை"),
         ("Security Alert", "பாதுகாப்பு எச்சரிக்கை"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Unicode உள்ளீட்டை இயக்கு"),
         ("unicode-input-tip", "KeePassXC Auto-Type போன்ற கருவிகள் அனுப்பும் Unicode உரையைப் பிடிக்கவும். உள்ளீட்டு மூலம் 1 தேவை."),
         ("Remote terminal access requires an active desktop session", "முனையத்தைத் தொலைவிலிருந்து அணுக, செயலில் உள்ள டெஸ்க்டாப் அமர்வு தேவை"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

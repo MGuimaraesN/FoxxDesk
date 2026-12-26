@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "2FA kodeak 6 digitu izan behar ditu."),
         ("Multiple Windows sessions found", "Windows saio anitz aurkitu dira"),
         ("Please select the session you want to connect to", "Mesedez, aukeratu konektatu nahi duzun saioa"),
-        ("powered_by_me", "FoxxDesk-ek egina"),
+        ("powered_by_me", "RustDesk-ek egina"),
         ("outgoing_only_desk_tip", "Edizio pertsonalizatua da hau.\nBeste gailuetara konekta zaitezke, baina beste gailu batzuk ezin dira zure gailura konektatu."),
         ("preset_password_warning", "Edizio pertsonalizatu hau aurrez ezarritako pasahitz batekin dator. Pasahitz hau ezagutzen duenak zure gailuaren kontrol osoa lor dezake. Hau espero ez bazenuen, desinstalatu softwarea berehala."),
         ("Security Alert", "Segurtasun Alerta"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Gaitu Unicode sarrera"),
         ("unicode-input-tip", "Atzeman KeePassXC Auto-Type bezalako tresnek bidalitako Unicode testua. 1. sarrera-iturria behar du."),
         ("Remote terminal access requires an active desktop session", "Terminalera urrunetik sartzeko, mahaigaineko saio aktibo bat behar da"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

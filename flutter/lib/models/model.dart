@@ -711,7 +711,7 @@ class FfiModel with ChangeNotifier {
         ],
       );
       return CustomAlertDialog(
-        title: Text("$appName Printer — ${translate('Incoming Print Job')}"),
+        title: Text(translate('Incoming Print Job')),
         content: content,
         actions: [
           dialogButton('OK', onPressed: onSubmit),

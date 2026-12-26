@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "2FA કોડ 6 અંકનો હોવો જોઈએ."),
         ("Multiple Windows sessions found", "બહુવિધ Windows સત્રો મળ્યા"),
         ("Please select the session you want to connect to", "કૃપા કરીને જે સત્ર સાથે જોડાવું હોય તે પસંદ કરો"),
-        ("powered_by_me", "મારા દ્વારા સંચાલિત — FoxxDesk"),
+        ("powered_by_me", "મારા દ્વારા સંચાલિત"),
         ("outgoing_only_desk_tip", "આ માત્ર આઉટગોઇંગ મોડ છે"),
         ("preset_password_warning", "સુરક્ષા માટે પાસવર્ડ બદલો."),
         ("Security Alert", "સુરક્ષા ચેતવણી"),
@@ -834,6 +834,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Unicode ઇનપુટ સક્ષમ કરો"),
         ("unicode-input-tip", "KeePassXC Auto-Type જેવા સાધનો દ્વારા મોકલાયેલ Unicode લખાણ કૅપ્ચર કરો. ઇનપુટ સ્રોત 1 જરૂરી છે."),
         ("Remote terminal access requires an active desktop session", "ટર્મિનલને રિમોટ રીતે ઍક્સેસ કરવા માટે સક્રિય ડેસ્કટોપ સત્ર જરૂરી છે"),
-        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }
