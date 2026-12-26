@@ -1,4 +1,4 @@
-"""Stage the experimental x64 printer package from the pinned upstream ZIP."""
+"""Validate and stage the configured printer package from the pinned upstream ZIP."""
 from __future__ import annotations
 
 import argparse
@@ -69,11 +69,14 @@ def customize(suffix: str, data: bytes) -> bytes:
     return text.encode(encoding)
 
 
-def driver_files(archive: Path) -> dict[str, bytes]:
+def driver_files(archive: Path, mode: str) -> dict[str, bytes]:
     data = archive.read_bytes()
     if hashlib.sha256(data).hexdigest() != SHA256:
         raise ValueError(f"{archive}: printer driver SHA-256 mismatch")
     with zipfile.ZipFile(io.BytesIO(data)) as package:
+        if mode == "original":
+            names = ["RustDeskPrinterDriver" + suffix for suffix in SUFFIXES] + ["rustdeskprinterdriver.cat"]
+            return {name: package.read(f"{ARCHIVE}/{name}") for name in names}
         return {DRIVER + suffix: customize(suffix, package.read(f"{ARCHIVE}/RustDeskPrinterDriver{suffix}"))
                 for suffix in SUFFIXES}
 
@@ -107,9 +110,9 @@ def check_catalog(folder: Path) -> None:
             raise ValueError(f"{name}: missing filename or digest in experimental catalog")
 
 
-def prepare(archive: Path, destination: Path) -> None:
-    files = driver_files(archive)
-    if destination.exists() or destination.is_symlink():
+def prepare(archive: Path, destination: Path, mode: str) -> None:
+    files = driver_files(archive, mode)
+    if any(destination.parent.iterdir()):
         raise ValueError(f"{destination}: expected a fresh driver destination")
     with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
         tools = Path(temp).resolve()
@@ -117,11 +120,14 @@ def prepare(archive: Path, destination: Path) -> None:
         folder.mkdir()
         for name, data in files.items():
             (folder / name).write_bytes(data)
-        catalog(folder, tools)
-        if (set(p.name for p in folder.iterdir()) != set(files) | {CATALOG}
+        expected = set(files)
+        if mode == "custom":
+            catalog(folder, tools)
+            check_catalog(folder)
+            expected.add(CATALOG)
+        if (set(p.name for p in folder.iterdir()) != expected
                 or any((folder / name).read_bytes() != data for name, data in files.items())):
-            raise ValueError("WDK output differs from the expected printer package")
-        check_catalog(folder)
+            raise ValueError("Staged files differ from the expected printer package")
         folder.rename(destination)
 
 
@@ -140,11 +146,16 @@ def verify_signed(payload: Path) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("original", "custom", "prepare", "verify-signed"))
+    parser.add_argument("action", choices=("check", "check-signpath", "prepare", "verify-signed"))
     args = parser.parse_args()
     mode = read_profile()[0]["printer_mode"]
-    expected = "original" if args.action == "original" else "custom"
-    if mode != expected:
+    if args.action == "check-signpath" and mode == "custom":
+        parser.error("The experimental printer is not eligible for SignPath MSI signing")
+    if args.action == "verify-signed" and mode != "custom":
+        parser.error("verify-signed requires the custom printer profile")
+    group = "experimental" if mode == "custom" else "package"
+    workflow = (ROOT / ".github/workflows/flutter-build.yml").read_text(encoding="utf-8")
+    if f"name: foxxdesk-{group}-windows-flutter-" not in workflow:
         parser.error("Printer mode mismatch. Apply the FoxxDesk rebrand before packaging.")
     prefix = "FoxxDesk" if mode == "custom" else "RustDesk"
     for path in ("libs/remote_printer/src/lib.rs", "res/msi/CustomActions/RemotePrinter.cpp"):
@@ -153,6 +164,6 @@ if __name__ == "__main__":
                 or f'"{prefix} v4 Printer Driver"' not in text):
             parser.error(f"{path}: apply the rebrand before packaging")
     if args.action == "prepare":
-        prepare(safe_path(ROOT, f"{ARCHIVE}.zip"), safe_path(ROOT, f"foxxdesk/drivers/{DRIVER}"))
+        prepare(safe_path(ROOT, f"{ARCHIVE}.zip"), safe_path(ROOT, f"foxxdesk/drivers/{DRIVER}"), mode)
     elif args.action == "verify-signed":
         verify_signed(safe_path(ROOT, "foxxdesk"))

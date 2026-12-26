@@ -415,10 +415,10 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          if ('${{ inputs.publish-release || inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
-              throw 'The experimental printer is not eligible for production or SignPath MSI signing'
+          if ('${{ inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
+              throw 'The experimental printer is not eligible for update metadata or SignPath MSI signing'
           }
-          python scripts/foxxdesk_printer.py custom
+          python scripts/foxxdesk_printer.py check
           if ($LASTEXITCODE) { throw 'Printer profile does not match this checkout' }
           # --hwcodec is shared by all Windows targets; per-target extras (e.g. --vram) come from the matrix
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
@@ -670,7 +670,7 @@ jobs:
 
       - name: Publish Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        if: false # The experimental driver is not certified for distribution.
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}

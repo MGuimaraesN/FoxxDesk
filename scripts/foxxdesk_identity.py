@@ -405,7 +405,7 @@ def platform_workflow(text, printer_mode):
             rules = edits.pop(name)
             windows = name == "build-for-windows-flutter"
             # Undo only the exact experimental hunks before matching upstream edits.
-            if windows and "python scripts/foxxdesk_printer.py custom" in section:
+            if windows and "name: foxxdesk-experimental-windows-flutter-" in section:
                 section = apply_edits(section, path, [(new, old) for old, new in reversed(custom)])
             section = re.sub(r"(?m)^(          name: )rustdesk-package-", r"\1foxxdesk-package-", section)
             sections[i] = apply_edits(section, f"{path}: {name}", rules)

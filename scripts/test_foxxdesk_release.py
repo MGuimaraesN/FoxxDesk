@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import foxxdesk_release as release
-from foxxdesk_artifact_audit import FORMATS
+from foxxdesk_artifact_audit import FORMATS, build_packages
 from foxxdesk_identity import read_profile
 
 VERSION = read_profile()[0]["version"]
@@ -118,6 +118,17 @@ class ReleasePublication(unittest.TestCase):
         self.assertEqual(body.count("| Windows | No verified Authenticode |"), 5)
         self.assertEqual(body.count("| Android | No (Android debug key) |"), 4)
         self.assertEqual(body.count("| macOS | No verified Developer ID and notarization |"), 2)
+
+    def test_custom_printer_is_audited_but_only_other_packages_publish(self):
+        identity = read_profile()[0] | {"printer_mode": "custom"}
+        packages = build_packages(identity)
+        experimental = {f"foxxdesk-{VERSION}-x86_64-experimental.{ext}" for ext in ("exe", "msi")}
+        self.assertEqual(len(packages), 24)
+        self.assertEqual(packages - release.required_packages(VERSION), experimental)
+        with patch.object(release, "read_profile", return_value=(identity, {})):
+            code, _ = self.publish({name: name.encode() for name in packages})
+        self.assertEqual(code, 0)
+        self.assertEqual(set(self.github.assets), packages - experimental)
 
     def test_signature_evidence_applies_only_to_the_verified_bytes(self):
         exe, msi, other = (f"foxxdesk-{VERSION}-{suffix}" for suffix in ("x86_64.exe", "x86_64.msi", "aarch64.exe"))

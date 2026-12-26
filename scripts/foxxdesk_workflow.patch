@@ -98,10 +98,12 @@
 -          mv -Force .\usbmmidd_v2 ./rustdesk
 +          mv -Force .\usbmmidd_v2 ./foxxdesk
 @@ build-for-windows-flutter @@
+-                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
 -                mkdir ./rustdesk/drivers
 -                mv -Force .\rustdesk_printer_driver_v4-1.4 ./rustdesk/drivers/RustDeskPrinterDriver
 +                mkdir ./foxxdesk/drivers
-+                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/FoxxDeskPrinterDriver
++                python scripts/foxxdesk_printer.py prepare
++                if ($LASTEXITCODE) { throw 'Printer preparation failed' }
 @@ build-for-windows-flutter @@
 -                mv -Force .\printer_driver_adapter.dll ./rustdesk
 +                mv -Force .\printer_driver_adapter.dll ./foxxdesk
@@ -1126,14 +1128,14 @@
 +            fi
 @@ build-for-windows-flutter @@
 -          # Windows: build RustDesk
-+          python scripts/foxxdesk_printer.py original
++          python scripts/foxxdesk_printer.py check
 +          if ($LASTEXITCODE) { throw 'Printer profile does not match this checkout' }
 @@ custom-printer @@
--          python scripts/foxxdesk_printer.py original
-+          if ('${{ inputs.publish-release || inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
-+              throw 'The experimental printer is not eligible for production or SignPath MSI signing'
+         run: |
++          if ('${{ inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
++              throw 'The experimental printer is not eligible for update metadata or SignPath MSI signing'
 +          }
-+          python scripts/foxxdesk_printer.py custom
+           python scripts/foxxdesk_printer.py check
 @@ custom-printer @@
 -          - {
 -              target: aarch64-pc-windows-msvc,
@@ -1147,11 +1149,11 @@
 -            }
 +          # The experimental print filter is AMD64 only.
 @@ custom-printer @@
--                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
                  mkdir ./foxxdesk/drivers
--                mv -Force .\rustdesk_printer_driver_v4-1.4 ./foxxdesk/drivers/FoxxDeskPrinterDriver
+-                python scripts/foxxdesk_printer.py prepare
+-                if ($LASTEXITCODE) { throw 'Printer preparation failed' }
 +                # Stage only the new package after optional application signing.
-@@ custom-printer @@
+@@ build-for-windows-flutter @@
 -              Write-Host "Ingore the printer driver error."
 +              throw
 @@ custom-printer @@
@@ -1200,3 +1202,6 @@
        - name: Upload unsigned template packer
 -        if: steps.sign-payload.outcome == 'success'
 +        if: false
+@@ custom-printer @@
+-        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
++        if: false # The experimental driver is not certified for distribution.

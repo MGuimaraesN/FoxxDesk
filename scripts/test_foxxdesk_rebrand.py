@@ -3,6 +3,8 @@ import hashlib
 import os
 import re
 import shutil
+import subprocess
+import sys
 import tomllib
 import unittest
 import xml.etree.ElementTree as ET
@@ -191,6 +193,19 @@ class Rebrand(unittest.TestCase):
         apply_changes(self.root, changes)
         self.assertEqual(product_changes(self.root, custom), {})
         self.assertEqual(product_changes(self.root, original), before)
+
+    def test_printer_check_uses_manifest_and_rejects_stale_rebrand(self):
+        self.copy_sources()
+        config = self.root / "foxxdesk.toml"
+        workflow = (self.root / ".github/workflows/foxxdesk-build.yml").read_text()
+        action, = re.findall(r"run: python scripts/foxxdesk_printer\.py (\S+)", workflow)
+        command = [sys.executable, "scripts/foxxdesk_printer.py", action]
+        for mode in ("original", "custom"):
+            config.write_text(re.sub(r'^mode = ".*"$', f'mode = "{mode}"', config.read_text(), flags=re.M))
+            if mode == "custom":
+                self.assertNotEqual(subprocess.run(command, cwd=self.root, capture_output=True).returncode, 0)
+            apply_changes(self.root, product_changes(self.root, read_profile(self.root)[0]))
+            subprocess.run(command, cwd=self.root, check=True)
 
     def test_unknown_printer_mode_does_not_fall_back_to_production(self):
         (self.root / "foxxdesk.toml").write_text('[printer]\nmode = "unrecognized"\n')

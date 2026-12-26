@@ -196,7 +196,8 @@ def deb(path: Path, identity: dict, report: dict) -> tuple[str, str]:
 def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
     from foxxdesk_printer import DRIVER, SUFFIXES, check_catalog
 
-    experimental = identity["printer_mode"] == "custom" and "sciter" not in path.stem
+    flutter = "sciter" not in path.stem
+    experimental = identity["printer_mode"] == "custom" and flutter
     if experimental != path.stem.endswith("-experimental"):
         raise InspectionError("Windows package name does not match printer.mode")
     if experimental:
@@ -209,9 +210,10 @@ def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         arch = pe_arch(data)
         # The portable packer stores the UTF-8 path before each compressed member.
         directory = (".\\" + folder.replace("/", "\\")).encode()
-        if experimental or directory in data:
-            if data.count(directory) != len(expected) or any(
-                    directory + filename.encode() not in data for filename in expected):
+        if flutter or directory in data:
+            if (data.count(directory) != len(expected) or b".\\drivers\\RustDeskPrinterDriver\\" in data
+                    or b".\\printer_driver_adapter.dll" not in data
+                    or any(directory + filename.encode() not in data for filename in expected)):
                 raise InspectionError("Portable printer package is incomplete or mixed")
             report["printer_inf"] = folder + prefix + ".inf"
         props = json.loads(tool("exiftool", "-json", str(path)))[0]
@@ -229,7 +231,7 @@ def windows(path: Path, identity: dict, report: dict) -> tuple[str, str]:
         files = tool("msiinfo", "export", str(path), "File").decode()
         if not re.search(rf"(?i)(?:\t|\|){re.escape(identity['slug'])}\.exe\t", files):
             raise InspectionError("MSI File table lacks the FoxxDesk executable")
-        if experimental or "printerdriver" in files.lower() or "printer_driver_adapter.dll" in files.lower():
+        if flutter or "printerdriver" in files.lower() or "printer_driver_adapter.dll" in files.lower():
             paths = tool("msiextract", "-l", str(path)).decode().replace("\\", "/").splitlines()
             members = [item for item in paths if "printerdriver" in item.lower()]
             if (len(members) != len(expected) or {Path(item).name for item in members} != expected
@@ -422,6 +424,18 @@ def required_packages(version: str) -> set[str]:
     }
 
 
+def build_packages(identity: dict) -> set[str]:
+    version = identity["version"]
+    names = required_packages(version)
+    if identity["printer_mode"] == "custom":
+        # Only the x64 test installers are built. Keep them out of the release allowlist.
+        for extension in ("exe", "msi"):
+            names.remove(f"foxxdesk-{version}-aarch64.{extension}")
+            names.remove(f"foxxdesk-{version}-x86_64.{extension}")
+            names.add(f"foxxdesk-{version}-x86_64-experimental.{extension}")
+    return names
+
+
 def render_markdown(reports: list[dict]) -> str:
     columns = ("arquivo", "plataforma", "arquitetura", "formato", "versao", "compilacao",
                "instalacao", "inicializacao", "rebrand", "assinatura", "funcional", "status", "status_final")
@@ -460,7 +474,7 @@ def main() -> int:
         reports.append(report)
     if args.full:
         names_required = {
-            name for name in required_packages(identity["version"])
+            name for name in build_packages(identity)
             if not args.platform or (name.endswith(".dmg")) == (args.platform == "macOS")
         }
         normalized = {name.removesuffix("-signed.apk") + ".apk" if name.endswith("-signed.apk") else name for name in names}
