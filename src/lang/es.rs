@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "El código 2FA debe tener 6 dígitos"),
         ("Multiple Windows sessions found", "Encontradas sesiones de múltiples ventanas"),
         ("Please select the session you want to connect to", "Por favor, seleccione la sesión a la que se desea conectar"),
-        ("powered_by_me", "Con tecnología de RustDesk"),
+        ("powered_by_me", "Con tecnología de FoxxDesk"),
         ("outgoing_only_desk_tip", "Esta es una edición personalizada.\nPuedes conectarte a otros dispositivos, pero ellos no pueden conectarse al tuyo."),
         ("preset_password_warning", "Esta edición personalizada viene con una contraseña preestablecida. Cualquiera que la conozca podrá tener control total de tu dispositivo.Si no es esto lo que esperabas, desinstala el software inmediatamente."),
         ("Security Alert", "Alerta de Seguridad"),
@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Habilitar la entrada Unicode"),
         ("unicode-input-tip", "Captura texto Unicode enviado por herramientas como KeePassXC Auto-Type. Requiere la fuente de entrada 1."),
         ("Remote terminal access requires an active desktop session", "Para acceder al terminal de forma remota se necesita una sesión de escritorio activa"),
+        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }

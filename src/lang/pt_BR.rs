@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "O código 2FA deve ter 6 dígitos."),
         ("Multiple Windows sessions found", "Múltiplas sessões de janela encontradas"),
         ("Please select the session you want to connect to", "Por favor, selecione a sessão que você deseja se conectar"),
-        ("powered_by_me", "Desenvolvido por RustDesk"),
+        ("powered_by_me", "Desenvolvido por FoxxDesk"),
         ("outgoing_only_desk_tip", "Esta é uma edição personalizada.\nVocê pode se conectar a outros dispositivos, mas eles não podem se conectar ao seu."),
         ("preset_password_warning", "Atenção: esta edição personalizada vem com uma senha predefinida. Qualquer pessoa que a conhecer poderá controlar totalmente seu dispositivo. Se isso não for o que você deseja, desinstale o software imediatamente."),
         ("Security Alert", "Alerta de Segurança"),
@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "Habilitar entrada Unicode"),
         ("unicode-input-tip", "Captura texto Unicode enviado por ferramentas como o KeePassXC Auto-Type. Requer a fonte de entrada 1."),
         ("Remote terminal access requires an active desktop session", "O acesso remoto ao terminal requer uma sessão ativa da área de trabalho"),
+        ("windows-install-privacy-tip", "A instalação adiciona registros ao sistema e pode instalar um serviço e regras de firewall. Ao iniciar, o FoxxDesk pode contatar os servidores de conexão configurados ou padrão."),
     ].iter().cloned().collect();
 }

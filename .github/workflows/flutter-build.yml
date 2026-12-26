@@ -1,4 +1,8 @@
-name: Build the flutter version of the RustDesk
+name: FoxxDesk platform build
+
+permissions:
+  contents: read
+  actions: read
 
 on:
   workflow_call:
@@ -9,7 +13,25 @@ on:
       upload-tag:
         type: string
         default: "nightly"
+      build-mode:
+        type: string
+        default: "full"
+      targets:
+        type: string
+        default: ""
+      smart-cache:
+        type: boolean
+        default: false
+      publish-release:
+        type: boolean
+        default: false
+      collect-packages:
+        type: boolean
+        default: false
       publish-update-metadata:
+        type: boolean
+        default: false
+      skip-legacy-signing:
         type: boolean
         default: false
 
@@ -69,11 +91,12 @@ env:
   VERSION: "1.5.5"
   NDK_VERSION: "r28c"
   #signing keys env variable checks
-  ANDROID_SIGNING_KEY: "${{ secrets.ANDROID_SIGNING_KEY }}"
+  HAS_ANDROID_SIGNING_KEY: ${{ secrets.ANDROID_SIGNING_KEY != '' }}
   MACOS_P12_BASE64: "${{ secrets.MACOS_P12_BASE64 }}"
+  MACOS_NOTARIZE: ${{ secrets.MACOS_NOTARIZE_JSON != '' || !inputs.collect-packages }}
   UPLOAD_ARTIFACT: "${{ inputs.upload-artifact }}"
   PUBLISH_UPDATE_METADATA: "${{ inputs.publish-update-metadata }}"
-  SIGN_BASE_URL: "${{ secrets.SIGN_BASE_URL }}-2"
+  SIGN_BASE_URL: "${{ !inputs.skip-legacy-signing && secrets.SIGN_BASE_URL || '' }}-2"
 
 # Builds that publish (upload-artifact: nightly and tags) neither restore nor save a cache: the
 # vcpkg binary, run-vcpkg, run-on-arch image and bridge caches are skipped there, and so is exporting
@@ -118,11 +141,12 @@ jobs:
         run: python res/update/generate_update_metadata.py check-key
 
   generate-sbom:
+    if: ${{ inputs.build-mode == 'full' && inputs.upload-artifact }}
     needs: [validate-update-metadata-keys]
     runs-on: ubuntu-latest
 
     permissions:
-      contents: write
+      contents: read
 
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -143,24 +167,25 @@ jobs:
       - name: Generate SBOM
         run: |
           syft dir:. \
-            -o cyclonedx-json=rustdesk.sbom.json
+            -o cyclonedx-json=foxxdesk.sbom.json
 
-      - name: Publish Release
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true'
+      - name: Upload internal SBOM
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          prerelease: true
-          tag_name: ${{ env.TAG_NAME }}
-          files: |
-            rustdesk.sbom.json
+          name: foxxdesk-sbom
+          path: foxxdesk.sbom.json
+          if-no-files-found: error
+          retention-days: 30
 
   generate-bridge:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',windows,') || contains(format(',{0},', inputs.targets), ',linux,') || contains(format(',{0},', inputs.targets), ',android,') || contains(format(',{0},', inputs.targets), ',macos,') || contains(format(',{0},', inputs.targets), ',ios,') || contains(format(',{0},', inputs.targets), ',riscv64,') || contains(format(',{0},', inputs.targets), ',appimage,') || contains(format(',{0},', inputs.targets), ',flatpak,'))) }}
     needs: [validate-update-metadata-keys]
     uses: ./.github/workflows/bridge.yml
     with:
-      use-cache: ${{ !inputs.upload-artifact }}
+      use-cache: ${{ !inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
   build-RustDeskTempTopMostWindow:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',windows,'))) }}
     needs: [validate-update-metadata-keys]
     uses: ./.github/workflows/third-party-RustDeskTempTopMostWindow.yml
     strategy:
@@ -183,6 +208,7 @@ jobs:
       target_version: Windows10
 
   build-for-windows-flutter:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',windows,'))) }}
     name: ${{ matrix.job.target }}
     needs: [build-RustDeskTempTopMostWindow, generate-bridge]
     runs-on: ${{ matrix.job.os }}
@@ -200,16 +226,7 @@ jobs:
               vcpkg-triplet: x64-windows-static,
               build-args: "--vram",
             }
-          - {
-              target: aarch64-pc-windows-msvc,
-              os: windows-11-arm,
-              arch: aarch64,
-              flutter-arch: arm64,
-              vcpkg-triplet: arm64-windows-static,
-              # vram is x86/x64-only (NVENC needs CUDA, Intel MediaSDK needs __rdtsc);
-              # no NV/Intel/AMD hardware exists on Windows-on-ARM, so vram stays disabled here.
-              build-args: "",
-            }
+          # The experimental print filter is AMD64 only.
     steps:
       - name: Export GitHub Actions cache environment variables
         if: ${{ !inputs.upload-artifact }}
@@ -239,20 +256,38 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Install flutter
-        id: flutter
-        # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
-        # subosito only ships an x64 Windows SDK (Flutter's release manifest lists x64 only),
-        # so it installs x64 on both arches. The arm64 runner re-bootstraps Dart to arm64 in
-        # the next step.
-        uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225  # v2.12.0; https://github.com/subosito/flutter-action/issues/277
-        with:
-          channel: "stable"
-          flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
-          architecture: x64
+      - name: Install verified Windows Flutter SDK
+        shell: pwsh
+        env:
+          SDK_VERSION: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_WINDOWS_ARM_VERSION || env.FLUTTER_VERSION }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checksums = @{
+            '3.24.5' = 'b8a7485acd3c6fb23a76b7ac09f89e8d93d62fbff7147c6f5f8c5686d949eeac'
+            '3.44.9' = '8ef1107d226654736755bc51b969d6bd46787ff0241650f942e774fb0ca7d0ac'
+          }
+          $version = $env:SDK_VERSION
+          if (!$checksums.ContainsKey($version)) { throw "Missing Flutter SDK SHA-256 for $version" }
+          $directory = Join-Path $env:RUNNER_TEMP "foxxdesk-flutter-$version"
+          New-Item -ItemType Directory -Path $directory | Out-Null
+          $archive = Join-Path $directory 'sdk.zip'
+          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_$version-stable.zip"
+          & curl.exe --fail --silent --show-error --location --retry 3 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK download failed' }
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $checksums[$version]) {
+            throw 'Flutter SDK SHA-256 mismatch'
+          }
+          & tar.exe -xf $archive -C $directory
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK extraction failed' }
+          Remove-Item $archive
+          $flutterRoot = Join-Path $directory 'flutter'
+          $flutterBin = Join-Path $flutterRoot 'bin'
+          if (!(Test-Path (Join-Path $flutterBin 'flutter.bat'))) { throw 'Flutter SDK entry point missing' }
+          Add-Content $env:GITHUB_ENV "FLUTTER_ROOT=$flutterRoot"
+          Add-Content $env:GITHUB_PATH $flutterBin
 
       - name: Force arm64 Dart SDK + engine
-        # The x64 SDK subosito installs bundles an x64 Dart with a matching engine-dart-sdk.stamp,
+        # The Windows SDK archive bundles an x64 Dart with a matching engine-dart-sdk.stamp,
         # so update_dart_sdk.ps1 short-circuits (stamp matches -> return) and keeps x64 Dart;
         # `flutter build windows` then targets the Dart VM's arch = x64, even on this arm64 host.
         # On this native-arm64 runner (PROCESSOR_ARCHITECTURE=ARM64), deleting the stamp and
@@ -260,7 +295,7 @@ jobs:
         # https://github.com/flutter/flutter/issues/186730#issuecomment-4573214964
         if: ${{ matrix.job.arch == 'aarch64' }}
         run: |
-          $flutterRoot = "${{ steps.flutter.outputs['CACHE-PATH'] }}"
+          $flutterRoot = $env:FLUTTER_ROOT
           Write-Host "PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
           Write-Host "Flutter root: $flutterRoot"
           Remove-Item -Force "$flutterRoot\bin\cache\engine-dart-sdk.stamp" -ErrorAction SilentlyContinue
@@ -295,7 +330,7 @@ jobs:
           # The `main` release is re-uploaded in place: a new engine needs its hash here.
           if ((Get-FileHash windows-x64-release.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'windows-x64-release.zip: SHA-256 mismatch' }
           Expand-Archive -Path windows-x64-release.zip -DestinationPath windows-x64-release
-          mv -Force windows-x64-release/*  C:/hostedtoolcache/windows/flutter/stable-${{ env.FLUTTER_VERSION }}-x64/bin/cache/artifacts/engine/windows-x64-release/
+          Move-Item -Force windows-x64-release/* (Join-Path $env:FLUTTER_ROOT 'bin/cache/artifacts/engine/windows-x64-release')
 
       - name: Patch flutter
         # x64 stays on Flutter 3.24.5, which needs the dropdown filter patch.
@@ -335,11 +370,11 @@ jobs:
         with:
           vcpkgDirectory: C:\vcpkg
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact }}
+          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        if: ${{ !inputs.upload-artifact }}
+        if: ${{ (!inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-restore
         with:
           name: ${{ matrix.job.target }}
@@ -366,7 +401,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -380,10 +415,14 @@ jobs:
 
       - name: Build rustdesk
         run: |
-          # Windows: build RustDesk
+          if ('${{ inputs.publish-update-metadata || inputs.skip-legacy-signing }}' -eq 'true') {
+              throw 'The experimental printer is not eligible for update metadata or SignPath MSI signing'
+          }
+          python scripts/foxxdesk_printer.py check
+          if ($LASTEXITCODE) { throw 'Printer profile does not match this checkout' }
           # --hwcodec is shared by all Windows targets; per-target extras (e.g. --vram) come from the matrix
           python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec ${{ matrix.job.build-args }}
-          mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./rustdesk
+          mv ./flutter/build/windows/${{ matrix.job.flutter-arch }}/runner/Release ./foxxdesk
 
           # Download usbmmidd_v2.zip and extract it to ./rustdesk
           Invoke-WebRequest -Uri https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip -OutFile usbmmidd_v2.zip
@@ -391,7 +430,7 @@ jobs:
           Expand-Archive usbmmidd_v2.zip -DestinationPath .
           Remove-Item -Path usbmmidd_v2\Win32 -Recurse
           Remove-Item -Path "usbmmidd_v2\deviceinstaller64.exe", "usbmmidd_v2\deviceinstaller.exe", "usbmmidd_v2\usbmmidd.bat"
-          mv -Force .\usbmmidd_v2 ./rustdesk
+          mv -Force .\usbmmidd_v2 ./foxxdesk
 
           # Download printer driver files and extract them to ./rustdesk
           try {
@@ -406,11 +445,10 @@ jobs:
             $downloadsum_adapter = Get-FileHash -Path printer_driver_adapter.zip -Algorithm SHA256
             if ($checksum_driver -eq $downloadsum_driver.Hash -and $checksum_adapter -eq $downloadsum_adapter.Hash) {
                 Write-Output "rustdesk_printer_driver_v4-1.4, checksums match, extract the file."
-                Expand-Archive rustdesk_printer_driver_v4-1.4.zip -DestinationPath .
-                mkdir ./rustdesk/drivers
-                mv -Force .\rustdesk_printer_driver_v4-1.4 ./rustdesk/drivers/RustDeskPrinterDriver
+                mkdir ./foxxdesk/drivers
+                # Stage only the new package after optional application signing.
                 Expand-Archive printer_driver_adapter.zip -DestinationPath .
-                mv -Force .\printer_driver_adapter.dll ./rustdesk
+                mv -Force .\printer_driver_adapter.dll ./foxxdesk
             } elseif ($checksum_driver -ne $downloadsum_driver.Hash) {
                 # `exit`, not `throw` or Write-Error: the catch below would swallow those and build without the driver.
                 Write-Output "::error::rustdesk_printer_driver_v4-1.4.zip: SHA-256 mismatch"
@@ -420,7 +458,7 @@ jobs:
                 exit 1
             }
           } catch {
-              Write-Host "Ingore the printer driver error."
+              throw
           }
 
       - name: Run the Rust tests
@@ -434,48 +472,50 @@ jobs:
           # Its Windows tests run nowhere else.
           cargo test --locked --release -p clipboard
 
-      - name: find Runner.res
-        # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
-        # Runner.rc does not contain actual version, but Runner.res does
-        continue-on-error: true
+      - name: Copy Flutter version resources to the portable executable
+        if: inputs.upload-artifact
         shell: bash
         run: |
-          runner_res=$(find . -name "Runner.res");
-          if [ "$runner_res" == "" ]; then
-            echo "Runner.res: not found";
-          else
-            echo "Runner.res: $runner_res";
-            cp $runner_res ./libs/portable/Runner.res;
-            echo "list ./libs/portable/Runner.res";
-            ls -l ./libs/portable/Runner.res;
+          readarray -t resources < <(find flutter/build/windows -name Runner.res -type f)
+          if [[ "${#resources[@]}" -ne 1 ]]; then
+            printf 'Expected one Flutter Runner.res, found %s\n' "${#resources[@]}"
+            exit 1
           fi
+          cp "${resources[0]}" libs/portable/Runner.res
 
       - name: Download RustDeskTempTopMostWindow artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         if: ${{ inputs.upload-artifact }}
         with:
           name: ${{ matrix.job.arch == 'aarch64' && 'topmostwindow-artifacts-ARM64' || 'topmostwindow-artifacts-x64' }}
-          path: "./rustdesk"
+          path: "./foxxdesk"
 
-      - name: Upload unsigned
-        if: env.UPLOAD_ARTIFACT == 'true'
+      - name: Upload application without the experimental printer
+        if: false
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-windows-${{ matrix.job.arch }}
-          path: rustdesk
+          name: foxxdesk-unsigned-windows-${{ matrix.job.arch }}
+          path: foxxdesk
 
-      - name: Sign rustdesk files
+      - name: Sign Windows payload
+        id: sign-payload
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          pip3 install --only-binary=:all: --require-hashes -r .github/requirements/sign-files.txt
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./rustdesk/
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory foxxdesk -Payload
 
-      - name: Verify Windows Flutter version
+      - name: Generate experimental FoxxDesk printer catalog
+        shell: pwsh
+        run: python scripts/foxxdesk_printer.py prepare
+
+      - name: Verify experimental Windows Flutter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
         run: |
-          $reportedVersion = (& ".\rustdesk\rustdesk.exe" --version | Out-String).Trim()
+          $reportedVersion = (& ".\foxxdesk\foxxdesk.exe" --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) {
             throw "rustdesk --version exited with $LASTEXITCODE"
           }
@@ -483,34 +523,23 @@ jobs:
             throw "RustDesk reports version '$reportedVersion', expected '$env:VERSION'"
           }
 
-      - name: Verify template payload signatures
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: powershell
-        run: |
-          Get-ChildItem ./rustdesk -Recurse -File -ErrorAction Stop |
-            Where-Object { $_.Extension -eq '.exe' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
-            ForEach-Object {
-              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName -ErrorAction Stop
-              if ($signature.Status -ne 'Valid') { throw "Invalid template payload signature: $($_.FullName) ($($signature.Status))" }
-            }
-
       - name: Build template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: false
         shell: bash
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -e rustdesk.exe -l 11 -t "${{ matrix.job.target }}" --exclude-exe
+          python3 ./generate.py -f ../../foxxdesk/ -e foxxdesk.exe -l 11 -t "${{ matrix.job.target }}" --exclude-exe
           popd
           mkdir -p ./packer-template
-          cp ./target/${{ matrix.job.target }}/release/rustdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
+          cp ./target/${{ matrix.job.target }}/release/foxxdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
 
       - name: Upload unsigned template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: false
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-packer-template-${{ matrix.job.arch }}
+          name: foxxdesk-unsigned-packer-template-${{ matrix.job.arch }}
           path: ./packer-template
           if-no-files-found: error
 
@@ -521,10 +550,10 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
+          python3 ./generate.py -f ../../foxxdesk/ -o . -e ../../foxxdesk/foxxdesk.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          mv ./target/release/foxxdesk-portable-packer.exe ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
@@ -542,13 +571,13 @@ jobs:
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
           pushd ./res/msi
-          python preprocess.py --arp -d ../../rustdesk
+          python preprocess.py --arp -d ../../foxxdesk
           nuget restore msi.sln
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
           $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
-          mv $msi.FullName ../../SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
-          sha256sum ../../SignOutput/rustdesk-*.msi
+          mv $msi.FullName ../../SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+          sha256sum ../../SignOutput/foxxdesk-*.msi
 
       - name: Build pre-built MSI template
         # Two things this works around: preprocess.py rewrites res/msi in place, so the
@@ -562,25 +591,25 @@ jobs:
         #
         # It still has to be unique, which is why "RustDesk" itself cannot be used:
         # it also names payload that must never be renamed, such as librustdesk.dll
-        # and drivers\RustDeskPrinterDriver.
+        # and drivers\FoxxDeskPrinterDriver\FoxxDeskPrinterDriver.inf.
         #
         #
         # Building the arm64 template on the native arm64 runner makes the ARM
         # package available: the build agents are x64 and cannot run
         # preprocess.py against an ARM exe.
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: false
         run: |
           git checkout -- res/msi
-          cp -r ./rustdesk ./rustdesk-msi-template
-          mv ./rustdesk-msi-template/rustdesk.exe ./rustdesk-msi-template/RDAPPNAM.exe
-          Set-Content -Path ./rustdesk-msi-template/custom.txt -Value 'placeholder' -NoNewline
-          $assets = './rustdesk-msi-template/data/flutter_assets/assets'
+          cp -r ./foxxdesk ./foxxdesk-msi-template
+          mv ./foxxdesk-msi-template/foxxdesk.exe ./foxxdesk-msi-template/RDAPPNAM.exe
+          Set-Content -Path ./foxxdesk-msi-template/custom.txt -Value 'placeholder' -NoNewline
+          $assets = './foxxdesk-msi-template/data/flutter_assets/assets'
           New-Item -ItemType Directory -Force -Path $assets | Out-Null
           foreach ($a in 'icon.ico','icon.png','logo.png','logo_light.png','logo_dark.png') {
             Set-Content -Path "$assets/$a" -Value 'placeholder' -NoNewline
           }
           pushd ./res/msi
-          python preprocess.py --arp --template --revision-version 0 -d ../../rustdesk-msi-template --app-name RDAPPNAM
+          python preprocess.py --arp --template --revision-version 0 -d ../../foxxdesk-msi-template --app-name RDAPPNAM
           $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
           msbuild msi.sln -t:clean -p:Configuration=Release -p:Platform=$msiPlatform
           msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
@@ -589,27 +618,30 @@ jobs:
           mkdir ./msi-template
           mv $msi.FullName ./msi-template/rustdesk-template-${{ matrix.job.arch }}.msi
           git checkout -- res/msi
-          rm -r -fo ./rustdesk-msi-template
+          rm -r -fo ./foxxdesk-msi-template
 
       - name: Upload unsigned msi template
-        if: env.UPLOAD_ARTIFACT == 'true'
+        if: false
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-msi-template-${{ matrix.job.arch }}
+          name: foxxdesk-unsigned-msi-template-${{ matrix.job.arch }}
           path: ./msi-template
 
-      - name: Sign rustdesk self-extracted file
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
+      - name: Sign Windows packages
+        if: steps.sign-payload.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory SignOutput
 
       - name: Upload signed Windows Flutter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-flutter-${{ matrix.job.arch }}-exe
-          path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          path: ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
           if-no-files-found: error
 
       - name: Upload signed Windows Flutter MSI
@@ -617,21 +649,38 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-flutter-${{ matrix.job.arch }}-msi
-          path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
+          path: ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      - name: Mark unsigned driver installers as experimental
+        if: env.UPLOAD_ARTIFACT == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem ./SignOutput/foxxdesk-* -File | Rename-Item -NewName { $_.BaseName + '-experimental' + $_.Extension }
+
+      - name: Upload experimental Windows packages for testing only
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-experimental-windows-flutter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./SignOutput/foxxdesk-*.msi
+            ./SignOutput/foxxdesk-*.exe
+
       - name: Publish Release
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        if: false # The experimental driver is not certified for distribution.
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            ./SignOutput/rustdesk-*.msi
-            ./SignOutput/rustdesk-*.exe
+            ./SignOutput/foxxdesk-*.msi
+            ./SignOutput/foxxdesk-*.exe
 
   # The fallback for the flutter version, we use Sciter for 32bit Windows.
   build-for-windows-sciter:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',windows,'))) }}
     name: ${{ matrix.job.target }} (${{ matrix.job.os }})
     needs: [validate-update-metadata-keys]
     runs-on: ${{ matrix.job.os }}
@@ -691,11 +740,11 @@ jobs:
         with:
           vcpkgDirectory: C:\vcpkg
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact }}
+          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        if: ${{ !inputs.upload-artifact }}
+        if: ${{ (!inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-restore
         with:
           name: ${{ matrix.job.target }}
@@ -722,7 +771,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -737,54 +786,41 @@ jobs:
           cargo update -p sciter-rs --precise 674e07d3066ca9a92ced3816203ab6b652629d1e
           cargo build --locked --features inline,vram,hwcodec --release --bins
           mkdir -p ./Release
-          mv ./target/release/rustdesk.exe ./Release/rustdesk.exe
+          mv ./target/release/foxxdesk.exe ./Release/foxxdesk.exe
           curl -LJ -o ./Release/sciter.dll https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll
           echo "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28  ./Release/sciter.dll" | sha256sum -c -
           echo "output_folder=./Release" >> $GITHUB_OUTPUT
           curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
           echo "629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51  usbmmidd_v2.zip" | sha256sum -c -
-          unzip usbmmidd_v2.zip
+          python3 -m zipfile -e usbmmidd_v2.zip .
           # Do not remove x64 files, because the user may run the 32bit version on a 64bit system.
           # Do not remove ./usbmmidd_v2/deviceinstaller64.exe, as x86 exe cannot install and uninstall drivers when running on x64,
           # we need the x64 exe to install and uninstall the driver.
           rm -rf ./usbmmidd_v2/deviceinstaller.exe ./usbmmidd_v2/usbmmidd.bat
-          mv ./usbmmidd_v2 ./Release || true
-
-      - name: find Runner.res
-        # Windows: find Runner.res (compiled from ./flutter/windows/runner/Runner.rc), copy to ./Runner.res
-        # Runner.rc does not contain actual version, but Runner.res does
-        continue-on-error: true
-        shell: bash
-        run: |
-          runner_res=$(find . -name "Runner.res");
-          if [ "$runner_res" == "" ]; then
-            echo "Runner.res: not found";
-          else
-            echo "Runner.res: $runner_res";
-            cp $runner_res ./libs/portable/Runner.res;
-            echo "list ./libs/portable/Runner.res";
-            ls -l ./libs/portable/Runner.res;
-          fi
+          mv ./usbmmidd_v2 ./Release
 
       - name: Upload unsigned
         if: env.UPLOAD_ARTIFACT == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-windows-${{ matrix.job.arch }}
+          name: foxxdesk-unsigned-windows-${{ matrix.job.arch }}
           path: Release
 
-      - name: Sign rustdesk files
+      - name: Sign Windows payload
+        id: sign-payload
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          pip3 install --only-binary=:all: --require-hashes -r .github/requirements/sign-files.txt
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./Release/
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory Release -Payload
 
       - name: Verify Windows Sciter version
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true'
         shell: powershell
         run: |
-          $reportedVersion = (& ".\Release\rustdesk.exe" --version | Out-String).Trim()
+          $reportedVersion = (& ".\Release\foxxdesk.exe" --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) {
             throw "rustdesk --version exited with $LASTEXITCODE"
           }
@@ -792,34 +828,23 @@ jobs:
             throw "RustDesk reports version '$reportedVersion', expected '$env:VERSION'"
           }
 
-      - name: Verify template payload signatures
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: powershell
-        run: |
-          Get-ChildItem ./Release -Recurse -File -ErrorAction Stop |
-            Where-Object { $_.Extension -eq '.exe' -or ($_.Extension -eq '.dll' -and $_.FullName -notmatch 'RustDeskPrinterDriver|usbmmidd_v2') } |
-            ForEach-Object {
-              $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName -ErrorAction Stop
-              if ($signature.Status -ne 'Valid') { throw "Invalid template payload signature: $($_.FullName) ($($signature.Status))" }
-            }
-
       - name: Build template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         shell: bash
         run: |
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../Release/ -e rustdesk.exe -l 11 -t "${{ matrix.job.target }}"
+          python3 ./generate.py -f ../../Release/ -e foxxdesk.exe -l 11 -t "${{ matrix.job.target }}"
           popd
           mkdir -p ./packer-template
-          cp ./target/${{ matrix.job.target }}/release/rustdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
+          cp ./target/${{ matrix.job.target }}/release/foxxdesk-portable-packer.exe ./packer-template/rustdesk-template-${{ matrix.job.arch }}.exe
 
       - name: Upload unsigned template packer
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
+        if: steps.sign-payload.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-packer-template-${{ matrix.job.arch }}
+          name: foxxdesk-unsigned-packer-template-${{ matrix.job.arch }}
           path: ./packer-template
           if-no-files-found: error
 
@@ -829,36 +854,48 @@ jobs:
           sed -i '/dpiAware/d' res/manifest.xml
           pushd ./libs/portable
           pip3 install -r requirements.txt
-          python3 ./generate.py -f ../../Release/ -o . -e ../../Release/rustdesk.exe
+          python3 ./generate.py -f ../../Release/ -o . -e ../../Release/foxxdesk.exe
           popd
           mkdir -p ./SignOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
+          mv ./target/release/foxxdesk-portable-packer.exe ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
 
-      - name: Sign rustdesk self-extracted file
-        if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
-        shell: bash
-        run: |
-          BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput/
+      - name: Sign Windows packages
+        if: steps.sign-payload.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
+        timeout-minutes: 15
+        shell: pwsh
+        env:
+          SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
+        run: ./.github/scripts/sign-windows.ps1 -Directory SignOutput
 
       - name: Upload signed Windows Sciter EXE
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.SIGN_BASE_URL != '-2'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: windows-sciter-x86-exe
-          path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
+          path: ./SignOutput/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
           if-no-files-found: error
 
+      - name: Upload windows-sciter-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-windows-sciter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./SignOutput/foxxdesk-*.exe
+
       - name: Publish Release
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            ./SignOutput/rustdesk-*.exe
+            ./SignOutput/foxxdesk-*.exe
 
   build-rustdesk-ios:
-    if: ${{ inputs.upload-artifact }}
+    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',ios,')))) }}
     name: build rustdesk ios ipa
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
@@ -893,6 +930,7 @@ jobs:
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          cache: ${{ inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch' }}
           channel: "stable"
           flutter-version: ${{ env.FLUTTER_VERSION }}
 
@@ -900,14 +938,17 @@ jobs:
         run: |
           cd $(dirname $(dirname $(which flutter)))
           if [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]]; then
-            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+            patch_file="${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+            if ! git apply --reverse --check "$patch_file" 2>/dev/null; then
+              git apply "$patch_file"
+            fi
           fi
 
       - name: Setup vcpkg with Github Actions binary cache
         uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
         with:
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact }}
+          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
       - name: Install vcpkg dependencies
         run: |
@@ -949,6 +990,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: liblibrustdesk.a
+          if-no-files-found: error
           path: target/aarch64-apple-ios/release/liblibrustdesk.a
 
       - name: Get Flutter packages (lockfile enforced)
@@ -981,6 +1023,7 @@ jobs:
 
 
   build-for-macOS:
+    if: ${{ inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',macos,'))) }}
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
     needs: [generate-bridge]
@@ -1021,7 +1064,9 @@ jobs:
           submodules: recursive
 
       - name: Import the codesign cert
-        if: env.MACOS_P12_BASE64 != null
+        id: import-cert
+        if: env.MACOS_P12_BASE64 != ''
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         uses: apple-actions/import-codesign-certs@253ddeeac23f2bdad1646faac5c8c2832e800071 # v1
         with:
           p12-file-base64: ${{ secrets.MACOS_P12_BASE64 }}
@@ -1030,22 +1075,28 @@ jobs:
           keychain-password: ${{ secrets.MACOS_P12_PASSWORD }}
 
       - name: Check sign and import sign key
-        if: env.MACOS_P12_BASE64 != null
+        id: check-cert
+        if: steps.import-cert.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         run: |
           security default-keychain -s rustdesk.keychain
           security find-identity -v
 
       - name: Import notarize key
-        if: env.MACOS_P12_BASE64 != null
+        id: notary-key
+        if: steps.check-cert.outcome == 'success' && env.MACOS_NOTARIZE == 'true'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         uses: timheuer/base64-to-file@adaa40c0c581f276132199d4cf60afa07ce60eac # v1.2
         with:
           # https://gregoryszorc.com/docs/apple-codesign/stable/apple_codesign_rcodesign.html#notarizing-and-stapling
-          fileName: rustdesk.json
+          fileName: foxxdesk.json
           fileDir: ${{ github.workspace }}
           encodedString: ${{ secrets.MACOS_NOTARIZE_JSON }}
 
       - name: Install rcodesign tool
-        if: env.MACOS_P12_BASE64 != null
+        id: notary-tool
+        if: steps.notary-key.outcome == 'success'
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         shell: bash
         run: |
           pushd /tmp
@@ -1057,7 +1108,13 @@ jobs:
 
       - name: Install build runtime
         run: |
-          brew install llvm create-dmg
+          if [ "${{ matrix.job.arch }}" = "x86_64" ]; then
+            # Homebrew has no Intel macOS 26 bottle for LLVM. Use Xcode's clang.
+            xcrun --find clang
+            brew install create-dmg
+          else
+            brew install llvm create-dmg
+          fi
           # pkg-config is handled in a separate step, because it may be already installed by `macos-latest`(14.7.1) runner
           if command -v pkg-config &>/dev/null; then
               echo "pkg-config is already installed"
@@ -1080,6 +1137,7 @@ jobs:
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          cache: ${{ inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch' }}
           channel: "stable"
           flutter-version: ${{ matrix.job.arch == 'aarch64' && env.FLUTTER_MACOS_ARM_VERSION || env.FLUTTER_VERSION }}
 
@@ -1095,7 +1153,10 @@ jobs:
         run: |
           cd $(dirname $(dirname $(which flutter)))
           if [[ "3.24.5" == ${{env.FLUTTER_VERSION}} ]]; then
-            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+            patch_file="${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+            if ! git apply --reverse --check "$patch_file" 2>/dev/null; then
+              git apply "$patch_file"
+            fi
           fi
 
       - name: Workaround for flutter issue
@@ -1143,11 +1204,11 @@ jobs:
         uses: lukka/run-vcpkg@b1a0dd252f06b9e25b3c022a9a03bd7a427fb6a2 # v11
         with:
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact }}
+          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        if: ${{ !inputs.upload-artifact }}
+        if: ${{ (!inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-restore
         with:
           name: ${{ matrix.job.target }}
@@ -1171,7 +1232,7 @@ jobs:
           head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
 
       - name: Save vcpkg binary cache
-        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1222,17 +1283,19 @@ jobs:
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
 
       - name: Upload unsigned macOS app
         if: env.UPLOAD_ARTIFACT == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-unsigned-macos-${{ matrix.job.arch }}
-          path: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg # can not upload the directory directly or tar.gz, which destroy the link structure, causing the codesign failed
+          name: foxxdesk-unsigned-macos-${{ matrix.job.arch }}
+          path: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg # can not upload the directory directly or tar.gz, which destroy the link structure, causing the codesign failed
 
       - name: Codesign app and create signed dmg
-        if: env.MACOS_P12_BASE64 != null && env.UPLOAD_ARTIFACT == 'true'
+        id: sign-dmg
+        if: env.UPLOAD_ARTIFACT == 'true' && steps.check-cert.outcome == 'success' && (env.MACOS_NOTARIZE != 'true' || steps.notary-tool.outcome == 'success')
+        continue-on-error: ${{ inputs.collect-packages && !inputs.publish-update-metadata }}
         run: |
           # Patch create-dmg to give more attempts to unmount image
           CREATE_DMG="$(command -v create-dmg)"
@@ -1241,64 +1304,76 @@ jobs:
           # Unlock keychain
           security default-keychain -s rustdesk.keychain
           security unlock-keychain -p ${{ secrets.MACOS_P12_PASSWORD }} rustdesk.keychain
-          # start sign the rustdesk.app and dmg
-          rm -rf *.dmg || true
           # the identity secret carries its own shell quoting, so expand it inline like the dmg codesign below
           bash ./.github/scripts/sign-macos-app.sh \
-            ./flutter/build/macos/Build/Products/Release/RustDesk.app \
+            ./flutter/build/macos/Build/Products/Release/FoxxDesk.app \
             ${{ secrets.MACOS_CODESIGN_IDENTITY }} \
             ./flutter/macos/Runner/Release.entitlements
           if [ "$PUBLISH_UPDATE_METADATA" = "true" ]; then
-            reported_version="$(./flutter/build/macos/Build/Products/Release/RustDesk.app/Contents/MacOS/RustDesk --version)"
+            reported_version="$(./flutter/build/macos/Build/Products/Release/FoxxDesk.app/Contents/MacOS/FoxxDesk --version)"
             if [ "$reported_version" != "$VERSION" ]; then
               echo "::error::RustDesk reports version '$reported_version', expected '$VERSION'"
               exit 1
             fi
           fi
-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
-          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict rustdesk-${{ env.VERSION }}.dmg -vvv
-          # notarize the rustdesk-${{ env.VERSION }}.dmg
-          rcodesign notary-submit --api-key-path ${{ github.workspace }}/rustdesk.json  --staple rustdesk-${{ env.VERSION }}.dmg
+          create-dmg --icon "FoxxDesk.app" 200 190 --hide-extension "FoxxDesk.app" --window-size 800 400 --app-drop-link 600 185 foxxdesk-${{ env.VERSION }}.dmg ./flutter/build/macos/Build/Products/Release/FoxxDesk.app
+          codesign --force --options runtime -s ${{ secrets.MACOS_CODESIGN_IDENTITY }} --deep --strict foxxdesk-${{ env.VERSION }}.dmg -vvv
+          # notarize the foxxdesk-${{ env.VERSION }}.dmg
+          if [[ "$MACOS_NOTARIZE" == true ]]; then
+            rcodesign notary-submit --api-key-path "${{ github.workspace }}/foxxdesk.json" --staple foxxdesk-${{ env.VERSION }}.dmg
+          fi
 
-      - name: Rename rustdesk
+      - name: Remove temporary notarization credential
+        if: always() && steps.notary-key.outcome != 'skipped'
+        run: rm -f -- "$GITHUB_WORKSPACE/foxxdesk.json"
+
+      - name: Rename FoxxDesk DMG
         if: env.UPLOAD_ARTIFACT == 'true'
         shell: bash
         env:
           VERSION: ${{ env.VERSION }}
           ARCH: ${{ matrix.job.arch }}
         run: |
-          if [ -f "rustdesk-${VERSION}.dmg" ]; then
-              mv "rustdesk-${VERSION}.dmg" "rustdesk-${VERSION}-${ARCH}.dmg"
+          if [[ "${{ steps.sign-dmg.outcome }}" == success ]]; then
+              mv "foxxdesk-${VERSION}.dmg" "foxxdesk-${VERSION}-${ARCH}.dmg"
+          elif [[ -n "$MACOS_P12_BASE64" ]]; then
+              echo "::warning::macOS signing or notarization failed. Keeping the original DMG."
           fi
-          test -f "rustdesk-${VERSION}-${ARCH}.dmg"
+          test -f "foxxdesk-${VERSION}-${ARCH}.dmg"
 
       - name: Upload signed macOS DMG
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA == 'true' && env.MACOS_P12_BASE64 != null
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: macos-${{ matrix.job.arch }}-dmg
-          path: ./rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
+          path: ./foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg
           if-no-files-found: error
 
+      - name: Upload macos-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-macos-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk*-${{ matrix.job.arch }}.dmg
+
       - name: Publish DMG package
-        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            rustdesk*-${{ matrix.job.arch }}.dmg
+            foxxdesk*-${{ matrix.job.arch }}.dmg
 
   publish-signed-update-metadata:
     needs: [build-for-windows-flutter, build-for-windows-sciter, build-for-macOS]
     runs-on: ubuntu-22.04
-    if: ${{ inputs.upload-artifact && inputs.publish-update-metadata && github.repository == 'rustdesk/rustdesk' }}
+    if: ${{ (inputs.upload-artifact && inputs.publish-update-metadata && github.repository == 'rustdesk/rustdesk') && (inputs.build-mode == 'full' && inputs.publish-release) }}
     concurrency:
       group: signed-update-${{ inputs.upload-tag }}
       cancel-in-progress: false
-    permissions:
-      # Required to inspect and publish signed release assets for the target tag.
-      contents: write
     steps:
       - name: Refuse to replace published update metadata
         shell: bash
@@ -1430,69 +1505,69 @@ jobs:
       - build-for-windows-flutter
       - build-for-windows-sciter
     runs-on: ubuntu-latest
-    if: ${{ inputs.upload-artifact }}
+    if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.upload-artifact && inputs.publish-release }}
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-macos-x86_64
+          name: foxxdesk-unsigned-macos-x86_64
           path: ./
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-macos-aarch64
+          name: foxxdesk-unsigned-macos-aarch64
           path: ./
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-windows-x86_64
+          name: foxxdesk-unsigned-windows-x86_64
           path: ./windows-x86_64/
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-windows-aarch64
+          name: foxxdesk-unsigned-windows-aarch64
           path: ./windows-aarch64/
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-windows-x86
+          name: foxxdesk-unsigned-windows-x86
           path: ./windows-x86/
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-msi-template-x86_64
+          name: foxxdesk-unsigned-msi-template-x86_64
           path: ./msi-template/
 
       - name: Download Artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-msi-template-aarch64
+          name: foxxdesk-unsigned-msi-template-aarch64
           path: ./msi-template/
 
       - name: Download Artifacts
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-packer-template-x86_64
+          name: foxxdesk-unsigned-packer-template-x86_64
           path: ./packer-template/
 
       - name: Download Artifacts
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-packer-template-aarch64
+          name: foxxdesk-unsigned-packer-template-aarch64
           path: ./packer-template/
 
       - name: Download Artifacts
         if: env.UPLOAD_ARTIFACT == 'true' && env.SIGN_BASE_URL != '-2'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-unsigned-packer-template-x86
+          name: foxxdesk-unsigned-packer-template-x86
           path: ./packer-template/
 
       - name: Combine unsigned app
@@ -1501,16 +1576,17 @@ jobs:
           if [[ "$SIGN_BASE_URL" != '-2' ]]; then
             packer_template=(packer-template)
           fi
-          tar czf rustdesk-${{ env.VERSION }}-unsigned.tar.gz *.dmg windows-x86_64 windows-aarch64 windows-x86 msi-template "${packer_template[@]}"
+          tar czf foxxdesk-${{ env.VERSION }}-unsigned.tar.gz *.dmg windows-x86_64 windows-aarch64 windows-x86 msi-template "${packer_template[@]}"
 
       - name: Publish unsigned app
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
-          files: rustdesk-${{ env.VERSION }}-unsigned.tar.gz
+          files: foxxdesk-${{ env.VERSION }}-unsigned.tar.gz
 
   build-rustdesk-android:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',android,'))) }}
     needs: [generate-bridge]
     name: build rustdesk android apk ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
@@ -1599,6 +1675,10 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Verify FoxxDesk Android sources
+        shell: bash
+        run: python3 scripts/foxxdesk_android_check.py --target . --require-tracked
+
       - name: Check JNI natives are in ffi.FFI
         # Custom clients rename com.carriez.flutter_hbb; only ffi.FFI keeps its name.
         shell: bash
@@ -1616,6 +1696,7 @@ jobs:
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          cache: ${{ inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch' }}
           channel: "stable"
           flutter-version: ${{ env.ANDROID_FLUTTER_VERSION }}
 
@@ -1623,7 +1704,10 @@ jobs:
         run: |
           cd $(dirname $(dirname $(which flutter)))
           if [[ "3.24.5" == ${{env.ANDROID_FLUTTER_VERSION}} ]]; then
-            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+            patch_file="${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+            if ! git apply --reverse --check "$patch_file" 2>/dev/null; then
+              git apply "$patch_file"
+            fi
           fi
 
       - name: Get Flutter packages (lockfile enforced)
@@ -1645,7 +1729,7 @@ jobs:
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        if: ${{ !inputs.upload-artifact }}
+        if: ${{ (!inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-restore
         with:
           name: ${{ matrix.job.target }}
@@ -1681,7 +1765,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -1734,7 +1818,7 @@ jobs:
           name: librustdesk.so.${{ matrix.job.target }}
           path: ./target/${{ matrix.job.target }}/release/liblibrustdesk.so
 
-      - name: Build rustdesk
+      - name: Build FoxxDesk APK
         shell: bash
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
@@ -1752,7 +1836,7 @@ jobs:
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-arm64 --split-per-abi
-              mv build/app/outputs/flutter-apk/app-arm64-v8a-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-arm64-v8a-${{ matrix.job.reltype }}.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             armv7-linux-androideabi)
               mkdir -p ./flutter/android/app/src/main/jniLibs/armeabi-v7a
@@ -1761,7 +1845,7 @@ jobs:
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-arm --split-per-abi
-              mv build/app/outputs/flutter-apk/app-armeabi-v7a-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-armeabi-v7a-${{ matrix.job.reltype }}.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             x86_64-linux-android)
               mkdir -p ./flutter/android/app/src/main/jniLibs/x86_64
@@ -1770,7 +1854,7 @@ jobs:
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-x64 --split-per-abi
-              mv build/app/outputs/flutter-apk/app-x86_64-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-x86_64-${{ matrix.job.reltype }}.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
             i686-linux-android)
               mkdir -p ./flutter/android/app/src/main/jniLibs/x86
@@ -1779,12 +1863,12 @@ jobs:
               # build flutter
               pushd flutter
               flutter build apk "--${{ matrix.job.reltype }}" --target-platform android-x86 --split-per-abi
-              mv build/app/outputs/flutter-apk/app-x86-${{ matrix.job.reltype }}.apk ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
+              mv build/app/outputs/flutter-apk/app-x86-${{ matrix.job.reltype }}.apk ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk
             ;;
           esac
           popd
           mkdir -p signed-apk; pushd signed-apk
-          mv ../rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk .
+          mv ../foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.apk .
 
       # https://github.com/r0adkll/sign-android-release/issues/84#issuecomment-1889636075
       - name: Setup sign tool version variable
@@ -1793,10 +1877,14 @@ jobs:
           BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
+          if [[ "${{ inputs.collect-packages }}" == true ]]; then
+            cp -r signed-apk audit-apk
+          fi
 
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         name: Sign app APK
-        if: env.ANDROID_SIGNING_KEY != null
+        if: env.HAS_ANDROID_SIGNING_KEY == 'true'
+        continue-on-error: ${{ inputs.collect-packages }}
         id: sign-rustdesk
         with:
           releaseDirectory: ./signed-apk
@@ -1808,16 +1896,52 @@ jobs:
           # env.ANDROID_SIGN_TOOL_VERSION is set by Step "Setup sign tool version variable"
           BUILD_TOOLS_VERSION: ${{ env.ANDROID_SIGN_TOOL_VERSION }}
 
+      - &select-apk
+        name: Select verified APK for audit
+        id: select-apk
+        if: inputs.collect-packages && inputs.upload-artifact
+        shell: bash
+        env:
+          SIGNED_APK: ${{ steps.sign-rustdesk.outputs.signedReleaseFile }}
+          SIGN_RESULT: ${{ steps.sign-rustdesk.outcome }}
+          FALLBACK_KEYSTORE: ${{ secrets.FOXXDESK_ANDROID_FALLBACK_KEYSTORE }}
+          FALLBACK_PASSWORD: ${{ secrets.FOXXDESK_ANDROID_FALLBACK_PASSWORD }}
+        run: |
+          verifier="$ANDROID_HOME/build-tools/$ANDROID_SIGN_TOOL_VERSION/apksigner"
+          if [[ "$SIGN_RESULT" == success ]] && "$verifier" verify "$SIGNED_APK"; then
+            cp "$SIGNED_APK" audit-apk/*.apk
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ "$SIGN_RESULT" != skipped ]]; then
+              echo "::warning::Android production signing failed. Using the persistent FoxxDesk debug key."
+            fi
+            umask 077
+            keystore="$(mktemp "$RUNNER_TEMP/foxxdesk-XXXXXX.p12")"
+            trap 'rm -f "$keystore"' EXIT
+            printf '%s' "${FALLBACK_KEYSTORE:?Missing FoxxDesk fallback keystore}" | base64 --decode > "$keystore"
+            unset FALLBACK_KEYSTORE
+            "$verifier" sign --ks "$keystore" --ks-type PKCS12 --ks-pass env:FALLBACK_PASSWORD audit-apk/*.apk
+            "$verifier" verify audit-apk/*.apk
+          fi
+
       - name: Upload Artifacts
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: steps.sign-rustdesk.outcome == 'success' && inputs.upload-artifact && (!inputs.collect-packages || steps.select-apk.outputs.verified == 'true')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload android-${{ matrix.job.arch }} package for audit
+        if: inputs.collect-packages && inputs.upload-artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: audit-apk/*.apk
+
       - name: Publish signed apk package
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY == 'true' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
@@ -1825,18 +1949,19 @@ jobs:
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish unsigned apk package
-        if: env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY != 'true' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            signed-apk/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+            signed-apk/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
 
   build-rustdesk-android-universal:
     needs: [build-rustdesk-android]
     name: build rustdesk android universal apk
-    if: ${{ inputs.upload-artifact }}
+    # Runs when an ABI job fails after uploading its library; a missing library fails the download.
+    if: ${{ !cancelled() && needs.build-rustdesk-android.result != 'skipped' && (inputs.upload-artifact) && (inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',android,')))) }}
     runs-on: ubuntu-24.04
     env:
       reltype: release
@@ -1902,9 +2027,14 @@ jobs:
           persist-credentials: false
           submodules: recursive
 
+      - name: Verify FoxxDesk Android sources
+        shell: bash
+        run: python3 scripts/foxxdesk_android_check.py --target . --require-tracked
+
       - name: Install flutter
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
+          cache: ${{ inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch' }}
           channel: "stable"
           flutter-version: ${{ env.ANDROID_FLUTTER_VERSION }}
 
@@ -1912,7 +2042,10 @@ jobs:
         run: |
           cd $(dirname $(dirname $(which flutter)))
           if [[ "3.24.5" == ${{env.ANDROID_FLUTTER_VERSION}} ]]; then
-            git apply ${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff
+            patch_file="${{ github.workspace }}/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+            if ! git apply --reverse --check "$patch_file" 2>/dev/null; then
+              git apply "$patch_file"
+            fi
           fi
 
       - name: Get Flutter packages (lockfile enforced)
@@ -1950,7 +2083,7 @@ jobs:
           name: librustdesk.so.i686-linux-android
           path: ./flutter/android/app/src/main/jniLibs/x86
 
-      - name: Build rustdesk
+      - name: Build FoxxDesk APK
         shell: bash
         env:
           JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
@@ -1975,7 +2108,7 @@ jobs:
           flutter build apk "--${{ env.reltype }}" --target-platform android-arm64,android-arm,android-x64${{ env.x86_target }}
           popd
           mkdir -p signed-apk
-          mv ./flutter/build/app/outputs/flutter-apk/app-${{ env.reltype }}.apk signed-apk/rustdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
+          mv ./flutter/build/app/outputs/flutter-apk/app-${{ env.reltype }}.apk signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
 
       # https://github.com/r0adkll/sign-android-release/issues/84#issuecomment-1889636075
       - name: Setup sign tool version variable
@@ -1984,10 +2117,14 @@ jobs:
           BUILD_TOOL_VERSION=$(ls /usr/local/lib/android/sdk/build-tools/ | tail -n 1)
           echo "ANDROID_SIGN_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
           echo Last build tool version is: $BUILD_TOOL_VERSION
+          if [[ "${{ inputs.collect-packages }}" == true ]]; then
+            cp -r signed-apk audit-apk
+          fi
 
       - uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
         name: Sign app APK
-        if: env.ANDROID_SIGNING_KEY != null
+        if: env.HAS_ANDROID_SIGNING_KEY == 'true'
+        continue-on-error: ${{ inputs.collect-packages }}
         id: sign-rustdesk
         with:
           releaseDirectory: ./signed-apk
@@ -1999,16 +2136,26 @@ jobs:
           # env.ANDROID_SIGN_TOOL_VERSION is set by Step "Setup sign tool version variable"
           BUILD_TOOLS_VERSION: ${{ env.ANDROID_SIGN_TOOL_VERSION }}
 
+      - *select-apk
+
       - name: Upload Artifacts
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
+        if: steps.sign-rustdesk.outcome == 'success' && inputs.upload-artifact && (!inputs.collect-packages || steps.select-apk.outputs.verified == 'true')
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
+          name: foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
           path: ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
+      - name: Upload android-universal package for audit
+        if: inputs.collect-packages && inputs.upload-artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-android-universal
+          if-no-files-found: error
+          path: audit-apk/*.apk
+
       - name: Publish signed apk package
-        if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY == 'true' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
@@ -2016,15 +2163,16 @@ jobs:
             ${{steps.sign-rustdesk.outputs.signedReleaseFile}}
 
       - name: Publish unsigned apk package
-        if: env.ANDROID_SIGNING_KEY == null && env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.HAS_ANDROID_SIGNING_KEY != 'true' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            signed-apk/rustdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
+            signed-apk/foxxdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
 
   build-rustdesk-linux:
+    if: ${{ inputs.build-mode == 'full' || inputs.build-mode == 'fast' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',linux,') || contains(format(',{0},', inputs.targets), ',appimage,') || contains(format(',{0},', inputs.targets), ',flatpak,'))) }}
     needs: [generate-bridge]
     name: build rustdesk linux ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.on }}
@@ -2125,11 +2273,11 @@ jobs:
         with:
           vcpkgDirectory: /opt/artifacts/vcpkg
           vcpkgGitCommitId: ${{ env.VCPKG_COMMIT_ID }}
-          doNotCache: ${{ inputs.upload-artifact }}
+          doNotCache: ${{ inputs.upload-artifact && !(inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch') }}
 
       - name: Restore vcpkg binary cache
         id: vcpkg-cache
-        if: ${{ !inputs.upload-artifact && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ (!inputs.upload-artifact || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
         uses: ./.github/actions/vcpkg-cache-restore
         with:
           name: ${{ matrix.job.target }}
@@ -2157,7 +2305,7 @@ jobs:
         shell: bash
 
       - name: Save vcpkg binary cache
-        if: ${{ !inputs.upload-artifact && github.ref == 'refs/heads/master' && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
+        if: ${{ ((!inputs.upload-artifact && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (inputs.smart-cache && !inputs.publish-release && !inputs.publish-update-metadata && github.event_name == 'workflow_dispatch')) && (matrix.job.arch == 'x86_64' || env.UPLOAD_ARTIFACT == 'true') }}
         uses: ./.github/actions/vcpkg-cache-save
         with:
           name: ${{ matrix.job.target }}
@@ -2356,7 +2504,7 @@ jobs:
               flutter test --no-pub --timeout 60s || exit 1
               popd
             fi
-            for name in rustdesk*??.deb; do
+            for name in foxxdesk*??.deb; do
               mv "$name" "${name%%.deb}-${{ matrix.job.arch }}.deb"
             done
 
@@ -2366,8 +2514,8 @@ jobs:
             # glibc 2.27 (the x86_64 Flutter engine needs 2.18), so on x86_64 any 2.28+ requirement
             # can only have come from libdrmtap; the aarch64 flutter-elinux engine is not measured.
             check_rpm_drm() {
-              if ! rpm -qlp "$1" | grep -qx /usr/lib/rustdesk/libdrmtap.so.0; then
-                echo "::error::$1 has no /usr/lib/rustdesk/libdrmtap.so.0"
+              if ! rpm -qlp "$1" | grep -qx /usr/lib/foxxdesk/libdrmtap.so.0; then
+                echo "::error::$1 has no /usr/lib/foxxdesk/libdrmtap.so.0"
                 exit 1
               fi
               if [[ "${{ matrix.job.arch }}" == "x86_64" ]] && rpm -qpR "$1" | grep -E 'GLIBC_2\.(2[89]|[3-9][0-9])'; then
@@ -2386,7 +2534,7 @@ jobs:
             esac
             HBB=`pwd` rpmbuild ./res/rpm-flutter.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
-            for name in rustdesk*??.rpm; do
+            for name in foxxdesk*??.rpm; do
                 check_rpm_drm "$name"
                 mv "$name" /workspace/"${name%%.rpm}.rpm"
             done
@@ -2401,7 +2549,7 @@ jobs:
             esac
             HBB=`pwd` rpmbuild ./res/rpm-flutter-suse.spec -bb
             pushd ~/rpmbuild/RPMS/${{ matrix.job.arch }}
-            for name in rustdesk*??.rpm; do
+            for name in foxxdesk*??.rpm; do
                 check_rpm_drm "$name"
                 mv "$name" /workspace/"${name%%.rpm}-suse.rpm"
             done
@@ -2415,37 +2563,47 @@ jobs:
           # Resolve by glob, not from env.VERSION: build.py names the deb from Cargo.toml, so a
           # hardcoded name fails with a bare exit 1 the first time those two drift.
           shopt -s nullglob
-          debs=(rustdesk-*-${{ matrix.job.arch }}.deb)
+          debs=(foxxdesk-*-${{ matrix.job.arch }}.deb)
           if [ "${#debs[@]}" -ne 1 ]; then
-            echo "::error::expected one rustdesk-*-${{ matrix.job.arch }}.deb, found ${#debs[@]}: ${debs[*]-none}"
+            echo "::error::expected one foxxdesk-*-${{ matrix.job.arch }}.deb, found ${#debs[@]}: ${debs[*]-none}"
             exit 1
           fi
           deb="${debs[0]}"
           contents="$(dpkg -c "$deb")"
-          if [[ ! "$contents" =~ usr/lib/rustdesk/libdrmtap\.so\.0\.[0-9]+\.[0-9]+ ]]; then
+          if [[ ! "$contents" =~ usr/lib/foxxdesk/libdrmtap\.so\.0\.[0-9]+\.[0-9]+ ]]; then
             echo "::error::$deb has no versioned libdrmtap.so.0.x.y"
             exit 1
           fi
-          if [[ "$contents" != *"usr/lib/rustdesk/libdrmtap.so.0 ->"* ]]; then
+          if [[ "$contents" != *"usr/lib/foxxdesk/libdrmtap.so.0 ->"* ]]; then
             echo "::error::$deb has no libdrmtap.so.0 soname symlink"
             exit 1
           fi
           rm -rf /tmp/deb && dpkg-deb -R "$deb" /tmp/deb
-          if ! grep -qF /usr/lib/rustdesk/libdrmtap.so.0 /tmp/deb/usr/share/rustdesk/lib/librustdesk.so; then
+          if ! grep -qF /usr/lib/foxxdesk/libdrmtap.so.0 /tmp/deb/usr/share/foxxdesk/lib/librustdesk.so; then
             echo "::error::$deb was not built with the drm feature"
             exit 1
           fi
         shell: bash
 
+      - name: Upload linux-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk-*.deb
+            foxxdesk-*.rpm
+
       - name: Publish debian/rpm package
-        if: env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            rustdesk-*.deb
-            rustdesk-*.rpm
+            foxxdesk-*.deb
+            foxxdesk-*.rpm
 
       # x86_64 also uploads on a PR (upload-artifact false), where it is the only way to get at the
       # deb that was just built.
@@ -2453,8 +2611,8 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: env.UPLOAD_ARTIFACT == 'true' || matrix.job.arch == 'x86_64'
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
-          path: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
+          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
+          path: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
 
       # only x86_64 for arch since we can not find newest arm64 docker image to build
       # old arch image does not make sense for arch since it is "arch" which always update to date
@@ -2481,28 +2639,37 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          pkgs=(res/rustdesk-${{ env.VERSION }}*.zst)
+          pkgs=(res/foxxdesk-${{ env.VERSION }}*.zst)
           if [ "${#pkgs[@]}" -eq 0 ]; then
             echo "::error::no archlinux package was built"
             exit 1
           fi
           for pkg in "${pkgs[@]}"; do
             contents="$(tar --zstd -tf "$pkg")"
-            if ! grep -qx 'usr/lib/rustdesk/libdrmtap.so.0' <<<"$contents"; then
-              echo "::error::$pkg has no /usr/lib/rustdesk/libdrmtap.so.0"
+            if ! grep -qx 'usr/lib/foxxdesk/libdrmtap.so.0' <<<"$contents"; then
+              echo "::error::$pkg has no /usr/lib/foxxdesk/libdrmtap.so.0"
               exit 1
             fi
           done
         shell: bash
 
+      - name: Upload linux-${{ matrix.job.arch }}-arch package for audit
+        if: ${{ inputs.collect-packages && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-${{ matrix.job.arch }}-arch
+          if-no-files-found: error
+          path: |
+            res/foxxdesk-${{ env.VERSION }}*.zst
+
       - name: Publish archlinux package
-        if: matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (matrix.job.arch == 'x86_64' && env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            res/rustdesk-${{ env.VERSION }}*.zst
+            res/foxxdesk-${{ env.VERSION }}*.zst
 
   # Cross-built on x86_64 against Ubuntu 24.04's riscv64 ports archive, with Flutter 3.44 (the
   # Windows/macOS arm64 source patches, lock diff and bridge) and rustdesk-org's riscv64 engine.
@@ -2513,7 +2680,7 @@ jobs:
   # the drm backend and libdrmtap, off until allow-drm-capture is on.
   # Built only when uploading (nightly, tags), as build-rustdesk-linux builds aarch64.
   build-rustdesk-linux-riscv64:
-    if: ${{ inputs.upload-artifact }}
+    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',riscv64,')))) }}
     needs: [generate-bridge]
     name: build rustdesk linux riscv64
     runs-on: ubuntu-24.04
@@ -2739,7 +2906,7 @@ jobs:
           export DEB_ARCH=riscv64
           export DRMTAP_PREBUILT_DIR="$PWD/third_party/libdrmtap/build-pkg"
           python3 ./build.py $BUILD_ARGS --skip-cargo
-          for name in rustdesk*??.deb; do
+          for name in foxxdesk*??.deb; do
             mv "$name" "${name%%.deb}-riscv64.deb"
           done
 
@@ -2748,14 +2915,14 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          debs=(rustdesk-*-riscv64.deb)
+          debs=(foxxdesk-*-riscv64.deb)
           [ "${#debs[@]}" -eq 1 ] || { echo "::error::expected one riscv64 deb, found: ${debs[*]-none}"; exit 1; }
           deb="${debs[0]}"
           echo "DEB=$deb" >> "$GITHUB_ENV"
           [ "$(dpkg-deb -f "$deb" Architecture)" = riscv64 ]
           rm -rf /tmp/deb && dpkg-deb -R "$deb" /tmp/deb
-          for f in rustdesk lib/librustdesk.so lib/libflutter_linux_gtk.so lib/libapp.so; do
-            [ -f "/tmp/deb/usr/share/rustdesk/$f" ] || { echo "::error::$deb has no $f"; exit 1; }
+          for f in foxxdesk lib/librustdesk.so lib/libflutter_linux_gtk.so lib/libapp.so; do
+            [ -f "/tmp/deb/usr/share/foxxdesk/$f" ] || { echo "::error::$deb has no $f"; exit 1; }
           done
           # Every ELF in the package, Flutter engine and plugins included, must be riscv64.
           # Tab-separated so the test sees file's description, never the path.
@@ -2769,23 +2936,32 @@ jobs:
           fi
           # The deb must carry libdrmtap and a binary that dlopens it, as build-rustdesk-linux checks.
           contents=$(dpkg -c "$deb")
-          grep -qE 'usr/lib/rustdesk/libdrmtap\.so\.0\.[0-9]+\.[0-9]+' <<< "$contents" ||
+          grep -qE 'usr/lib/foxxdesk/libdrmtap\.so\.0\.[0-9]+\.[0-9]+' <<< "$contents" ||
             { echo "::error::$deb has no versioned libdrmtap.so.0.x.y"; exit 1; }
-          grep -qF 'usr/lib/rustdesk/libdrmtap.so.0 ->' <<< "$contents" ||
+          grep -qF 'usr/lib/foxxdesk/libdrmtap.so.0 ->' <<< "$contents" ||
             { echo "::error::$deb has no libdrmtap.so.0 soname symlink"; exit 1; }
-          grep -qF /usr/lib/rustdesk/libdrmtap.so.0 /tmp/deb/usr/share/rustdesk/lib/librustdesk.so ||
+          grep -qF /usr/lib/foxxdesk/libdrmtap.so.0 /tmp/deb/usr/share/foxxdesk/lib/librustdesk.so ||
             { echo "::error::$deb was not built with the drm feature"; exit 1; }
           # libvpx and libaom are linked in, so nothing may need their distribution sonames.
-          needed=$(riscv64-linux-gnu-readelf -d /tmp/deb/usr/share/rustdesk/lib/librustdesk.so | grep NEEDED)
+          needed=$(riscv64-linux-gnu-readelf -d /tmp/deb/usr/share/foxxdesk/lib/librustdesk.so | grep NEEDED)
           echo "$needed"
           if grep -E 'lib(vpx|aom)\.so' <<< "$needed"; then
             echo "::error::$deb links libvpx or libaom dynamically"
             exit 1
           fi
 
+      - name: Upload linux-riscv64 package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-riscv64
+          if-no-files-found: error
+          path: |
+            ${{ env.DEB }}
+
       - name: Publish debian package
-        if: env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
@@ -2800,7 +2976,7 @@ jobs:
           path: ${{ env.DEB }}
 
   build-rustdesk-linux-sciter:
-    if: ${{ inputs.upload-artifact }}
+    if: ${{ (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',linux-sciter,') || contains(format(',{0},', inputs.targets), ',flatpak,')))) }}
     needs: [validate-update-metadata-keys]
     runs-on: ${{ matrix.job.on }}
     name: build-rustdesk-linux-sciter ${{ matrix.job.target }}
@@ -3032,7 +3208,7 @@ jobs:
             cargo build --locked --features inline${{ matrix.job.extra_features }} --release --bins --jobs 1
             # make debian package
             mkdir -p ./Release
-            mv ./target/release/rustdesk ./Release/rustdesk
+            mv ./target/release/foxxdesk ./Release/foxxdesk
             wget -O ./Release/libsciter-gtk.so https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.lnx/${{ matrix.job.sciter_arch }}/libsciter-gtk.so
             case ${{ matrix.job.sciter_arch }} in
               x64) SCITER_SHA256=a1682fbf55e004f1862d6ace31b5220121d20906bdbf308d0a9237b451e4db86 ;;
@@ -3045,32 +3221,42 @@ jobs:
       - name: Rename rustdesk
         shell: bash
         run: |
-          for name in rustdesk*??.deb; do
+          for name in foxxdesk*??.deb; do
               # use cp to duplicate deb files to fit other packages.
               cp "$name" "${name%%.deb}-${{ matrix.job.arch }}-sciter.deb"
           done
 
+      - name: Upload linux-sciter-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-linux-sciter-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+
       - name: Publish debian package
-        if: env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+            foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
 
       - name: Upload deb
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: env.UPLOAD_ARTIFACT == 'true'
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
-          path: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
+          path: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.deb
 
   build-appimage:
     name: Build appimage ${{ matrix.job.target }}
     needs: [build-rustdesk-linux]
     runs-on: ubuntu-22.04
-    if: ${{ inputs.upload-artifact }}
+    # Each architecture needs only its own deb; a missing one fails that leg's download.
+    if: ${{ !cancelled() && needs.build-rustdesk-linux.result != 'skipped' && (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',appimage,')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -3087,12 +3273,12 @@ jobs:
       - name: Download Binary
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
+          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb
           path: .
 
       - name: Rename Binary
         run: |
-          mv rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb appimage/rustdesk.deb
+          mv foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.deb appimage/foxxdesk.deb
 
       - name: Build appimage package
         shell: bash
@@ -3110,15 +3296,29 @@ jobs:
           ./build-apprun.sh ${{ matrix.job.arch }}
           sudo appimage-builder --skip-tests --recipe ./AppImageBuilder-${{ matrix.job.arch }}.yml
           cmp AppDir/AppRun appimage-build/AppRun/v2.0.0/AppRun-Release-${{ matrix.job.arch }}
+          asset="foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage"
+          if [[ ! -f "$asset" ]]; then
+            sudo mv "FoxxDesk-${{ env.VERSION }}-${{ matrix.job.arch }}.AppImage" "$asset"
+          fi
+          sudo chown "$(id -u):$(id -g)" "$asset"
+
+      - name: Upload appimage-${{ matrix.job.arch }} package for audit
+        if: ${{ inputs.collect-packages && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-appimage-${{ matrix.job.arch }}
+          if-no-files-found: error
+          path: |
+            ./appimage/foxxdesk-${{ env.VERSION }}-*.AppImage
 
       - name: Publish appimage package
-        if: env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            ./appimage/rustdesk-${{ env.VERSION }}-*.AppImage
+            ./appimage/foxxdesk-${{ env.VERSION }}-*.AppImage
 
   build-flatpak:
     name: Build flatpak ${{ matrix.job.target }}${{ matrix.job.suffix }}
@@ -3126,7 +3326,8 @@ jobs:
       - build-rustdesk-linux
       - build-rustdesk-linux-sciter
     runs-on: ${{ matrix.job.on }}
-    if: ${{ inputs.upload-artifact }}
+    # Each variant needs only its own deb, so a failed ARMv7 Sciter build does not block them.
+    if: ${{ !cancelled() && (inputs.upload-artifact) && (inputs.build-mode == 'full' || (inputs.build-mode == 'custom' && (contains(format(',{0},', inputs.targets), ',flatpak,')))) }}
     strategy:
       fail-fast: false
       matrix:
@@ -3164,12 +3365,12 @@ jobs:
       - name: Download Binary
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.deb
+          name: foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.deb
           path: .
 
       - name: Rename Binary
         run: |
-          mv rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.deb flatpak/rustdesk.deb
+          mv foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.deb flatpak/foxxdesk.deb
 
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8 # no release tag; commit 2026-05-26
         name: Build rustdesk flatpak package for ${{ matrix.job.arch }}
@@ -3185,7 +3386,11 @@ jobs:
           shell: /bin/bash
           install: |
             apt-get update -y
-            apt-get install -y git flatpak flatpak-builder
+            # Jammy's 1.2 calls appstream-compose, absent from the 24.08 SDK.
+            apt-get install -y git software-properties-common
+            add-apt-repository -y ppa:flatpak/stable
+            apt-get update -y
+            apt-get install -y flatpak 'flatpak-builder=1.4.*'
           run: |
             # disable git safe.directory
             git config --global --add safe.directory "*"
@@ -3196,19 +3401,29 @@ jobs:
             pushd flatpak
             git clone https://github.com/flathub/shared-modules.git
             git -C shared-modules checkout 34add58f536223b780a3c9f077980cdaa51fc81f || exit 1
-            flatpak-builder --user --install-deps-from=flathub -y --force-clean --repo=repo ./build ./rustdesk.json
-            flatpak build-bundle ./repo rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak com.rustdesk.RustDesk
+            flatpak-builder --user --install-deps-from=flathub -y --force-clean --repo=repo ./build ./foxxdesk.json
+            flatpak build-bundle ./repo foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak com.foxxdesk.client
+
+      - name: Upload flatpak-${{ matrix.job.arch }}${{ matrix.job.suffix }} package for audit
+        if: ${{ inputs.collect-packages }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: foxxdesk-package-flatpak-${{ matrix.job.arch }}${{ matrix.job.suffix }}
+          if-no-files-found: error
+          path: |
+            flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
 
       - name: Publish flatpak package
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}
           files: |
-            flatpak/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
+            flatpak/foxxdesk-${{ env.VERSION }}-${{ matrix.job.arch }}${{ matrix.job.suffix }}.flatpak
 
   build-rustdesk-web:
-    if: False
+    if: ${{ false }}
     needs: [validate-update-metadata-keys]
     name: build-rustdesk-web
     runs-on: ubuntu-22.04
@@ -3291,8 +3506,8 @@ jobs:
           popd
 
       - name: Publish web
-        if: env.UPLOAD_ARTIFACT == 'true'
-        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        if: ${{ github.repository == 'rustdesk/rustdesk' && inputs.publish-release && (env.UPLOAD_ARTIFACT == 'true') }}
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
           prerelease: true
           tag_name: ${{ env.TAG_NAME }}

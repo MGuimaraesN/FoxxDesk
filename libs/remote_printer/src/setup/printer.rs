@@ -145,6 +145,25 @@ pub fn add_printer(name: &PCWSTR, driver: &PCWSTR, port: &PCWSTR) -> ResultType<
 }
 
 pub fn delete_printer(name: &PCWSTR) -> ResultType<()> {
+    // A matching display name alone does not authorize purging another queue.
+    let driver_name = crate::get_driver_name();
+    let driver = PCWSTR::from_raw(driver_name.as_ptr());
+    let owned = common_enum(
+        "EnumPrintersW",
+        enum_local_printer,
+        2,
+        |info: &PRINTER_INFO_2W| {
+            is_name_equal(name, info.pPrinterName).then(|| {
+                is_name_equal(name, info.pPortName) && is_name_equal(&driver, info.pDriverName)
+            })
+        },
+        || None,
+    )?;
+    match owned {
+        Some(true) => {}
+        Some(false) => bail!("Printer name is already in use by another queue"),
+        None => return Ok(()),
+    }
     let mut dft = PRINTER_DEFAULTSW {
         pDataType: null_mut(),
         pDevMode: null_mut(),

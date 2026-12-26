@@ -560,7 +560,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("2FA code must be 6 digits.", "קוד אימות דו-שלבי חייב להיות באורך של 6 מספרים."),
         ("Multiple Windows sessions found", "נמצאו מספר הפעלות Windows"),
         ("Please select the session you want to connect to", "אנא בחר את ההפעלה שברצונך להתחבר אליה"),
-        ("powered_by_me", "מופעל דרכי"),
+        ("powered_by_me", "מופעל דרכי — FoxxDesk"),
         ("outgoing_only_desk_tip", "זוהי מהדורה מותאמת אישית.\nניתן להתחבר למכשירים אחרים, אך מכשירים אחרים לא יכולים להתחבר אליך."),
         ("preset_password_warning", "שימו לב: שימוש בסיסמה קבועה עלול להפחית את רמת האבטחה"),
         ("Security Alert", "התראת אבטחה"),
@@ -834,5 +834,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "אפשר קלט Unicode"),
         ("unicode-input-tip", "לכידת טקסט Unicode שנשלח מכלים כגון KeePassXC Auto-Type. נדרש מקור קלט 1."),
         ("Remote terminal access requires an active desktop session", "כדי לגשת למסוף מרחוק נדרשת הפעלת שולחן עבודה פעילה"),
+        ("windows-install-privacy-tip", ""),
     ].iter().cloned().collect();
 }
